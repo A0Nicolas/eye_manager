@@ -30,11 +30,6 @@ release {
 
 Ese cambio **no está aplicado** en el código: se revirtió durante el desarrollo.
 
-| APK release (1 dic 2026) | Luz | Constructores de ML Kit | Situación |
-|---|---|---|---|
-| 00:24 | 200 a 500 lx | Presentes | Instalado; según el usuario, la cámara funciona |
-| 15:24 | 150 a 450 lx (deducido de la fecha del código) | **Ausentes** (comprobado en el DEX) | Compilado, no instalado al redactar esto |
-
 La compilación debug no aplica esta reducción. La de release se firma con la clave debug: no sirve como APK final.
 
 ## Dónde cambiar parámetros

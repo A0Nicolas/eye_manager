@@ -1,16 +1,13 @@
-# Eye Manager: documentación
+# Eye Manager: documentación técnica
 
-Estado del proyecto al **1 de diciembre de 2026**, sobre el commit `4058d82`.
+Código, arquitectura y patrones de diseño del commit `4058d82`.
 
-Eye Manager es un prototipo Android en Flutter para el **tamizaje visual orientativo** de estudiantes universitarios. Evalúa agudeza visual, signos refractivos y visión cromática rojo-verde. **No es un diagnóstico** ni sustituye un examen profesional.
-
-Todo el procesamiento es local: las imágenes de la cámara se analizan en el teléfono. El manifiesto principal quita el permiso de Internet; el de debug lo conserva porque `flutter run` lo necesita.
+Eye Manager es una aplicación Android en Flutter para el **tamizaje visual orientativo** (agudeza, refracción y color). No es un diagnóstico.
 
 | Documento | Contenido |
 |---|---|
-| [arquitectura.md](arquitectura.md) | Estructura, flujo de sesión y código nativo |
-| [protocolo.md](protocolo.md) | Calibración, pruebas, umbrales y clasificación |
+| [arquitectura.md](arquitectura.md) | Capas, módulos, dependencias, flujo y modelo de datos |
+| [patrones.md](patrones.md) | Patrones de diseño, SOLID y deuda de diseño |
+| [codigo.md](codigo.md) | Guía de archivos, algoritmos y extensión |
+| [protocolo.md](protocolo.md) | Reglas de negocio y umbrales |
 | [desarrollo.md](desarrollo.md) | Compilación, parámetros y problemas conocidos |
-| [estado.md](estado.md) | Avance, verificación, pendientes y limitaciones |
-
-> **Antes de compilar en release:** en el commit documentado, R8 rompe la detección de rostros. Ver [desarrollo.md](desarrollo.md#cámara-y-r8-en-release).
