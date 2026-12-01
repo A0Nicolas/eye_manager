@@ -2,23 +2,33 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models.dart';
 import '../../../design/design.dart';
-import '../../acuity/domain/acuity.dart' as acuity_domain;
 import '../../interpretation/domain/interpretation.dart';
+import '../domain/report_text.dart';
 
-/// Equivalente Snellen normalizado de una agudeza en décimas.
-String snellen(int? tenths) =>
-    tenths == null ? 'peor que 20/200' : acuity_domain.snellen(tenths);
+export '../domain/report_text.dart' show snellen;
+
+/// Estado del guardado de la sesión en el historial.
+enum SaveState { notSaved, saving, saved, failed }
 
 /// Resultado de la evaluación. [onRestart] se llama solo tras confirmar, tanto
-/// desde "Nueva evaluación" como al salir o con el botón Atrás.
+/// desde "Nueva evaluación" como al salir o con el botón Atrás. Con
+/// [fromHistory] el resultado ya está guardado: se cierra sin confirmar.
 class ResultScreen extends StatefulWidget {
   const ResultScreen({
     super.key,
     required this.session,
     required this.onRestart,
+    this.saveState = SaveState.notSaved,
+    this.onSharePdf,
+    this.fromHistory = false,
   });
   final SessionResult session;
   final VoidCallback onRestart;
+  final SaveState saveState;
+
+  /// Comparte el reporte en PDF; null oculta el botón.
+  final Future<void> Function()? onSharePdf;
+  final bool fromHistory;
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
@@ -27,13 +37,33 @@ class ResultScreen extends StatefulWidget {
 class _ResultScreenState extends State<ResultScreen> {
   bool _asking = false;
 
+  bool _sharing = false;
+
+  Future<void> _share() async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      await widget.onSharePdf!();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('No se pudo generar el PDF.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
   Future<void> _confirm() async {
+    if (widget.fromHistory) return widget.onRestart();
     if (_asking) return;
     _asking = true;
     final discard = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _DiscardDialog(),
+      builder: (_) =>
+          _DiscardDialog(saved: widget.saveState == SaveState.saved),
     );
     _asking = false;
     if (mounted && discard == true) widget.onRestart();
@@ -54,10 +84,20 @@ class _ResultScreenState extends State<ResultScreen> {
             'No es un diagnóstico ni reemplaza al optómetra u oftalmólogo.',
             style: AppText.caption,
           ),
+          if (widget.onSharePdf != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SecondaryButton(
+              label: _sharing ? 'Generando PDF…' : 'Compartir reporte PDF',
+              icon: Icons.picture_as_pdf_rounded,
+              onPressed: _sharing ? null : _share,
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           PrimaryButton(
-            label: 'Nueva evaluación',
-            icon: Icons.refresh_rounded,
+            label: widget.fromHistory ? 'Volver' : 'Nueva evaluación',
+            icon: widget.fromHistory
+                ? Icons.arrow_back_rounded
+                : Icons.refresh_rounded,
             onPressed: _confirm,
           ),
         ],
@@ -70,15 +110,13 @@ class _ResultScreenState extends State<ResultScreen> {
             const SizedBox(height: AppSpacing.md),
           ],
           Text('Código anónimo: ${s.code}', style: AppText.label),
-          Text('Fecha: ${_date(s.date)}', style: AppText.caption),
+          Text('Fecha: ${formatDate(s.date)}', style: AppText.caption),
           const SizedBox(height: AppSpacing.md),
           _MainCard(i),
           const SizedBox(height: AppSpacing.md),
-          const NoticeBanner(
-            message:
-                'Este resultado no se guarda: se pierde al cerrar la app o '
-                'al empezar otra evaluación.',
-          ),
+          _SaveBanner(widget.saveState),
+          const SizedBox(height: AppSpacing.sm),
+          _ReliabilityTile(i),
           for (final w in i.warnings) ...[
             const SizedBox(height: AppSpacing.sm),
             NoticeBanner(message: w, kind: StatusKind.warning),
@@ -88,6 +126,7 @@ class _ResultScreenState extends State<ResultScreen> {
             _EyeCard(i.eyes[e]!, s.acuity[e], s.refraction[e], i),
             const SizedBox(height: AppSpacing.md),
           ],
+          if (i.interocularTenths case final d?) _InterocularCard(d, i),
           const _Section('Visión del color'),
           _ColorCard(s.color, i),
           const _Section('Condiciones de la prueba'),
@@ -104,12 +143,6 @@ class _ResultScreenState extends State<ResultScreen> {
     );
   }
 }
-
-String _two(int n) => '$n'.padLeft(2, '0');
-
-String _date(DateTime d) =>
-    '${_two(d.day)}/${_two(d.month)}/${d.year} ${_two(d.hour)}:'
-    '${_two(d.minute)}';
 
 class _InvalidStrip extends StatelessWidget {
   const _InvalidStrip(this.reasons);
@@ -180,13 +213,7 @@ class _MainCard extends StatelessWidget {
                   'profesional.',
             ),
           };
-    final reasons = [
-      for (final e in i.eyes.values)
-        if (e.needsReferral || e.isolated)
-          '${e.eye.label}: ${_lowerFirst(_eyeHeadline(e))}',
-      if (i.color case final c? when c.outcome != ColorOutcome.normal)
-        'Color: ${_lowerFirst(_colorHeadline(c))}',
-    ];
+    final reasons = recommendationReasons(i);
     return ResultCard(
       title: 'Recomendación',
       kind: kind,
@@ -207,23 +234,8 @@ const _invalidHeadline = 'Medición informativa, no válida';
 
 /// Clasificación de una sesión no válida: solo en modo demo y como ejemplo.
 String? _example(Interpretation i, String text) => i.showsClassification
-    ? 'Ejemplo del clasificador: ${_lowerFirst(text)}.'
+    ? 'Ejemplo del clasificador: ${lowerFirst(text)}.'
     : null;
-
-String _lowerFirst(String s) => s[0].toLowerCase() + s.substring(1);
-
-String _eyeHeadline(EyeFindings f) {
-  if (f.suspicions.isNotEmpty) {
-    return 'Sospecha de ${f.suspicions.map((s) => s.label).join(' y ')}';
-  }
-  if (f.causeUndetermined) return 'Agudeza reducida, causa no determinada';
-  if (f.isolated) return 'Hallazgo aislado con agudeza normal';
-  return switch (f.acuity) {
-    AcuityStatus.notMeasured => 'Agudeza no medida',
-    AcuityStatus.normal => 'Agudeza normal',
-    AcuityStatus.reduced => 'Agudeza reducida',
-  };
-}
 
 class _EyeCard extends StatelessWidget {
   const _EyeCard(
@@ -247,20 +259,22 @@ class _EyeCard extends StatelessWidget {
         ? (StatusKind.neutral, 'Dato no válido')
         : f.needsReferral
         ? (StatusKind.warning, 'Conviene revisarlo')
-        : f.isolated
+        : f.isolated || f.borderlineAlone
         ? (StatusKind.info, 'Conviene repetir')
         : (StatusKind.ok, 'Normal');
     return ResultCard(
       title: f.eye.label,
       icon: Icons.visibility_rounded,
       kind: kind,
-      headline: valid || a == null ? _eyeHeadline(f) : _invalidHeadline,
+      headline: valid || a == null ? eyeHeadline(f) : _invalidHeadline,
       statusLabel: status,
       detail: !valid
-          ? (a == null ? null : _example(interpretation, _eyeHeadline(f)))
+          ? (a == null ? null : _example(interpretation, eyeHeadline(f)))
           : f.isolated
           ? 'Una prueba de refracción mostró una señal, pero la agudeza es '
                 'normal.'
+          : f.borderlineAlone
+          ? 'La agudeza está entre LogMAR 0,2 y 0,3, sin otras señales.'
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -270,36 +284,13 @@ class _EyeCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             _Datum('Equivalente Snellen', snellen(a.logMarTenths)),
           ],
-          _Datum('Dial astigmático', switch (r) {
-            null => 'No realizada',
-            RefractionResult(dialClockHour: null) => 'Todas las líneas iguales',
-            RefractionResult(dialClockHour: 6) => 'Más nítida: línea 12–6',
-            RefractionResult(:final dialClockHour?) =>
-              'Más nítida: línea $dialClockHour–${dialClockHour + 6}',
-          }),
-          _Datum('Prueba duocromática', switch (r?.duochrome) {
-            null => 'No realizada',
-            DuochromeAnswer.red => 'Más nítido en rojo',
-            DuochromeAnswer.green => 'Más nítido en verde',
-            DuochromeAnswer.equal => 'Igual en ambos',
-          }),
+          _Datum('Dial astigmático', dialText(r)),
+          _Datum('Prueba duocromática', duochromeText(r?.duochrome)),
         ],
       ),
     );
   }
 }
-
-String _colorHeadline(ColorFindings c) => switch (c.outcome) {
-  ColorOutcome.normal => 'Visión del color normal',
-  ColorOutcome.repeat => 'Conviene repetir la prueba de color',
-  ColorOutcome.redGreenSuspect => 'Sospecha de dificultad rojo-verde',
-};
-
-String _typeLabel(ColorType t) => switch (t) {
-  ColorType.protan => 'Sospecha de tipo protán',
-  ColorType.deutan => 'Sospecha de tipo deután',
-  ColorType.undetermined => 'Tipo no determinado',
-};
 
 class _ColorCard extends StatelessWidget {
   const _ColorCard(this.result, this.interpretation);
@@ -333,15 +324,15 @@ class _ColorCard extends StatelessWidget {
       title: 'Láminas de color',
       icon: Icons.palette_rounded,
       kind: kind,
-      headline: valid ? _colorHeadline(f) : _invalidHeadline,
+      headline: valid ? colorHeadline(f) : _invalidHeadline,
       statusLabel: status,
       detail: valid
           ? null
           : _example(
               interpretation,
               [
-                _colorHeadline(f),
-                if (f.type case final type?) _lowerFirst(_typeLabel(type)),
+                colorHeadline(f),
+                if (f.type case final type?) lowerFirst(typeLabel(type)),
               ].join('; '),
             ),
       child: Column(
@@ -350,7 +341,7 @@ class _ColorCard extends StatelessWidget {
           ScoreScale(score: r.correct, total: r.total, neutral: !valid),
           if (f.type case final type? when valid) ...[
             const SizedBox(height: AppSpacing.md),
-            _Datum('Tipo orientativo', _typeLabel(type)),
+            _Datum('Tipo orientativo', typeLabel(type)),
           ],
           if (r.timeouts > 0) ...[
             const SizedBox(height: AppSpacing.md),
@@ -420,6 +411,82 @@ List<Widget> _conditions(CalibrationResult? c) {
   ];
 }
 
+class _SaveBanner extends StatelessWidget {
+  const _SaveBanner(this.state);
+  final SaveState state;
+
+  @override
+  Widget build(BuildContext context) => switch (state) {
+    SaveState.notSaved => const NoticeBanner(
+      message:
+          'Este resultado no se guarda: se pierde al cerrar la app o al '
+          'empezar otra evaluación.',
+    ),
+    SaveState.saving => const NoticeBanner(
+      message: 'Guardando el resultado en el historial…',
+    ),
+    SaveState.saved => const NoticeBanner(
+      kind: StatusKind.ok,
+      icon: Icons.save_rounded,
+      message:
+          'Guardado en el historial de este teléfono con el código anónimo.',
+    ),
+    SaveState.failed => const NoticeBanner(
+      kind: StatusKind.error,
+      message:
+          'No se pudo guardar el resultado. Puedes compartir el PDF antes de '
+          'salir.',
+    ),
+  };
+}
+
+class _ReliabilityTile extends StatelessWidget {
+  const _ReliabilityTile(this.i);
+  final Interpretation i;
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = switch (i.reliability) {
+      Reliability.high => StatusKind.ok,
+      Reliability.medium => StatusKind.info,
+      Reliability.low => StatusKind.warning,
+    };
+    return ConditionTile(
+      icon: Icons.verified_rounded,
+      title: 'Confiabilidad de las respuestas',
+      value: i.reliability.label,
+      kind: kind,
+      statusLabel: i.reliability.label,
+      hint:
+          'Según pausas por distancia, rostro perdido y láminas sin '
+          'respuesta.',
+    );
+  }
+}
+
+class _InterocularCard extends StatelessWidget {
+  const _InterocularCard(this.tenths, this.i);
+  final int tenths;
+  final Interpretation i;
+
+  @override
+  Widget build(BuildContext context) {
+    final (kind, status) = !i.valid
+        ? (StatusKind.neutral, 'Dato no válido')
+        : i.interocularReferral
+        ? (StatusKind.warning, 'Conviene revisarlo')
+        : (StatusKind.ok, 'Normal');
+    return ResultCard(
+      title: 'Diferencia entre ojos',
+      icon: Icons.compare_arrows_rounded,
+      kind: kind,
+      headline: '${logMar(tenths)} LogMAR',
+      statusLabel: status,
+      detail: 'Se deriva con 0,2 LogMAR o más (dos líneas).',
+    );
+  }
+}
+
 class _Section extends StatelessWidget {
   const _Section(this.text);
   final String text;
@@ -474,7 +541,8 @@ class _Bullet extends StatelessWidget {
 }
 
 class _DiscardDialog extends StatelessWidget {
-  const _DiscardDialog();
+  const _DiscardDialog({required this.saved});
+  final bool saved;
 
   @override
   Widget build(BuildContext context) {
@@ -501,9 +569,12 @@ class _DiscardDialog extends StatelessWidget {
               child: const Text('¿Salir del resultado?', style: AppText.title),
             ),
             const SizedBox(height: AppSpacing.sm),
-            const Text(
-              'Este resultado no se guarda. Si continúas, se perderá y '
-              'volverás a empezar.',
+            Text(
+              saved
+                  ? 'El resultado quedó guardado en el historial. Si '
+                        'continúas, volverás a empezar.'
+                  : 'Este resultado no se guarda. Si continúas, se perderá y '
+                        'volverás a empezar.',
               style: AppText.bodyMuted,
             ),
             const SizedBox(height: AppSpacing.lg),

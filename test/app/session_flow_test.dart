@@ -12,6 +12,7 @@ import 'package:eye_manager/features/calibration/presentation/calibration_screen
 import 'package:eye_manager/features/calibration/presentation/distance_check_view.dart';
 import 'package:eye_manager/features/color_vision/presentation/color_test_screen.dart';
 import 'package:eye_manager/features/refraction/presentation/refraction_screen.dart';
+import 'package:eye_manager/features/history/data/session_repository.dart';
 import 'package:eye_manager/features/result/presentation/result_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,7 +74,10 @@ void main() {
     monitor = FakeMonitor();
   });
 
-  Future<void> pumpFlow(WidgetTester tester) async {
+  Future<void> pumpFlow(
+    WidgetTester tester, {
+    SessionRepository? repository,
+  }) async {
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 1.875;
     addTearDown(tester.view.reset);
@@ -84,7 +88,11 @@ void main() {
           builder: (context) => TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => SessionFlow(device: device, monitor: monitor),
+                builder: (_) => SessionFlow(
+                  device: device,
+                  monitor: monitor,
+                  repository: repository,
+                ),
               ),
             ),
             child: const Text('abrir'),
@@ -151,8 +159,11 @@ void main() {
   });
 
   testWidgets('la app abre en el inicio', (tester) async {
-    await tester.pumpWidget(const EyeManagerApp());
+    await tester.pumpWidget(
+      EyeManagerApp(repository: MemorySessionRepository()),
+    );
     expect(find.text('Comenzar evaluación'), findsOneWidget);
+    expect(find.text('Historial'), findsOneWidget);
   });
 
   testWidgets('recorrido válido: cada resultado en su ojo', (tester) async {
@@ -171,6 +182,25 @@ void main() {
     expect(s.refraction[Eye.left]!.duochrome, DuochromeAnswer.red);
     expect(find.text('Resultado no válido'), findsNothing);
     expect(find.textContaining('Sospecha de miopía'), findsWidgets);
+  });
+
+  testWidgets('al llegar al resultado se guarda en el historial', (
+    tester,
+  ) async {
+    final repo = MemorySessionRepository();
+    await pumpFlow(tester, repository: repo);
+    final s = await runTo(
+      tester,
+      calibration: const CalibrationResult(
+        distanceCm: 40,
+        lux: 300,
+        brightness: 1,
+      ),
+    );
+    final saved = await repo.all();
+    expect(saved.single.code, s.code);
+    await settle(tester);
+    expect(find.textContaining('Guardado en el historial'), findsOneWidget);
   });
 
   testWidgets('demo de extremo a extremo: no válido', (tester) async {

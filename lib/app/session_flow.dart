@@ -11,6 +11,8 @@ import '../features/calibration/data/camera_distance_monitor.dart';
 import '../features/calibration/presentation/calibration_screen.dart';
 import '../features/calibration/presentation/distance_check_view.dart';
 import '../features/color_vision/presentation/color_test_screen.dart';
+import '../features/history/data/exporter.dart';
+import '../features/history/data/session_repository.dart';
 import '../features/refraction/presentation/refraction_screen.dart';
 import '../features/result/presentation/result_screen.dart';
 
@@ -40,8 +42,16 @@ class SessionFlow extends StatefulWidget {
     super.key,
     this.device = const DeviceService(),
     this.monitor,
+    this.repository,
+    this.exporter,
   });
   final DeviceService device;
+
+  /// Dónde se guarda el resultado; null = no se guarda.
+  final SessionRepository? repository;
+
+  /// null oculta el botón de compartir PDF.
+  final ReportExporter? exporter;
 
   /// Solo para pruebas.
   final DistanceMonitor? monitor;
@@ -58,6 +68,7 @@ class _SessionFlowState extends State<SessionFlow> {
   double? _dpi;
   bool _failed = false;
   bool _exiting = false;
+  var _saveState = SaveState.notSaved;
 
   /// La sesión anterior se destruye al acabar su transición: no debe deshacer
   /// lo que ya pidió la nueva.
@@ -100,6 +111,19 @@ class _SessionFlowState extends State<SessionFlow> {
     setState(() => _stage = next);
     // La cámara solo hace falta hasta empezar la prueba de color.
     if (next == _Stage.color) _monitor.stop().ignore();
+    if (next == _Stage.result) _save();
+  }
+
+  Future<void> _save() async {
+    final repo = widget.repository;
+    if (repo == null) return;
+    setState(() => _saveState = SaveState.saving);
+    try {
+      await repo.save(_session);
+      if (mounted) setState(() => _saveState = SaveState.saved);
+    } catch (_) {
+      if (mounted) setState(() => _saveState = SaveState.failed);
+    }
   }
 
   Future<void> _exit() async {
@@ -212,6 +236,11 @@ class _SessionFlowState extends State<SessionFlow> {
         ),
         _Stage.result => ResultScreen(
           session: _session,
+          saveState: _saveState,
+          onSharePdf: switch (widget.exporter) {
+            final e? => () => e.sharePdf(_session),
+            null => null,
+          },
           onRestart: () => Navigator.of(context).pop(),
         ),
       },

@@ -5,8 +5,11 @@ import '../../design/design.dart';
 
 /// Pantalla de inicio.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onStart});
+  const HomeScreen({super.key, required this.onStart, this.onHistory});
   final VoidCallback onStart;
+
+  /// null oculta el acceso al historial.
+  final VoidCallback? onHistory;
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -101,7 +104,8 @@ class HomeScreen extends StatelessWidget {
                               kind: StatusKind.ok,
                               icon: Icons.lock_rounded,
                               message:
-                                  'Tus datos no salen del teléfono. La cámara '
+                                  'Tus datos no salen del teléfono salvo que '
+                                  'tú compartas el PDF o el CSV. La cámara '
                                   'solo mide la distancia: no guarda ni envía '
                                   'imágenes.',
                             ),
@@ -115,10 +119,24 @@ class HomeScreen extends StatelessWidget {
             ),
             ActionFooter(
               maxHeight: box.maxHeight * 0.4,
-              child: PrimaryButton(
-                label: 'Comenzar evaluación',
-                icon: Icons.arrow_forward_rounded,
-                onPressed: onStart,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PrimaryButton(
+                    label: 'Comenzar evaluación',
+                    icon: Icons.arrow_forward_rounded,
+                    onPressed: onStart,
+                  ),
+                  if (onHistory != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    SecondaryButton(
+                      label: 'Historial',
+                      icon: Icons.history_rounded,
+                      onPressed: onHistory,
+                    ),
+                  ],
+                ],
               ),
             ),
           ],

@@ -123,8 +123,29 @@ void main() {
   });
 
   testWidgets('causa no determinada', (tester) async {
-    await pump(tester, session(tenths: 2));
+    await pump(tester, session(tenths: 5, other: 5));
     has('Agudeza reducida, causa no determinada');
+  });
+
+  testWidgets('límite sin signos: repetir y diferencia entre ojos', (
+    tester,
+  ) async {
+    await pump(tester, session(tenths: 2, other: 2));
+    has('Agudeza en el límite');
+    has('Conviene repetir la evaluación');
+    has('Diferencia entre ojos');
+    has('0,0 LogMAR');
+  });
+
+  testWidgets('diferencia entre ojos deriva', (tester) async {
+    await pump(tester, session(tenths: 2));
+    has('Diferencia entre ojos de 0,2 LogMAR');
+  });
+
+  testWidgets('confiabilidad visible', (tester) async {
+    await pump(tester, session());
+    has('Confiabilidad de las respuestas');
+    has('Alta');
   });
 
   testWidgets('hallazgo aislado: repetir', (tester) async {

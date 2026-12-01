@@ -1,6 +1,7 @@
 import 'package:eye_manager/core/models.dart';
 
-/// Sesión completa y normal; los argumentos alteran solo el ojo [eye].
+/// Sesión completa y normal; los argumentos alteran solo el ojo [eye], salvo
+/// [other], que es la agudeza del otro ojo.
 SessionResult session({
   CalibrationResult? calibration = const CalibrationResult(
     distanceCm: 40,
@@ -15,15 +16,17 @@ SessionResult session({
   Eye eye = Eye.right,
   bool faceLost = false,
   int pauses = 0,
+  int? other = 0,
+  int timeouts = 0,
 }) {
   final s = SessionResult(code: 'EM-1', date: DateTime(2026, 11, 30, 9, 5))
     ..calibration = calibration
-    ..color = ColorResult(correct: correct, type: type);
+    ..color = ColorResult(correct: correct, type: type, timeouts: timeouts);
   for (final e in Eye.values) {
     final on = e == eye;
     s.acuity[e] = AcuityResult(
       eye: e,
-      logMarTenths: on ? tenths : 0,
+      logMarTenths: on ? tenths : other,
       faceLost: on && faceLost,
       distancePauses: on ? pauses : 0,
     );

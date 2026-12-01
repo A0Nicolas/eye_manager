@@ -23,8 +23,16 @@ abstract final class Protocol {
   static const double maxLux = 450;
   static const double minBrightness = 0.99;
 
-  /// Agudeza peor que LogMAR 0,1 = reducida.
+  /// Agudeza hasta LogMAR 0,1 = normal.
   static const int normalMaxTenths = 1;
+
+  /// Agudeza peor que LogMAR 0,3 (peor que 6/12) = reducida y se deriva.
+  /// Entre 0,2 y 0,3 es límite. Criterio de tamizaje de adultos (RACGP).
+  static const int reducedMinTenths = 4;
+
+  /// Diferencia entre ojos que se deriva. Criterio propio del prototipo: no
+  /// se encontró en una guía para adultos.
+  static const int interocularTenths = 2;
 
   /// Redondea a [decimals] sin cruzar el límite: 45,04 cm no se muestra como
   /// 45,0 junto a "No cumple".
@@ -95,8 +103,12 @@ class AcuityResult {
   final bool faceLost;
   final int distancePauses;
 
+  /// Peor que lo normal (límite o reducida).
   bool get reduced =>
       logMarTenths == null || logMarTenths! > Protocol.normalMaxTenths;
+
+  /// En décimas; peor que LogMAR 1,0 cuenta como 1,1.
+  int get worstCaseTenths => logMarTenths ?? 11;
 }
 
 enum DuochromeAnswer { red, green, equal }

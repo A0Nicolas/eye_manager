@@ -1,0 +1,107 @@
+/// Exportación CSV de sesiones (Dart puro). Una fila por sesión.
+///
+/// Separador coma, decimales con punto y UTF-8 con BOM para que Excel, R y
+/// Python lo lean igual. Las columnas `clinico_*` van vacías: se llenan a mano
+/// con el examen de referencia del piloto.
+library;
+
+import '../../../core/models.dart';
+import '../../interpretation/domain/interpretation.dart';
+import '../../result/domain/report_text.dart';
+
+final csvHeader = List<String>.unmodifiable([
+  'codigo',
+  'fecha',
+  'valida',
+  'demo',
+  'motivos_no_valida',
+  'recomendacion',
+  'confiabilidad',
+  'distancia_cm',
+  'luz_lx',
+  'brillo',
+  for (final e in ['od', 'oi']) ...[
+    '${e}_logmar',
+    '${e}_snellen',
+    '${e}_estado',
+    '${e}_sospechas',
+    '${e}_dial_hora',
+    '${e}_duocromatica',
+    '${e}_pausas_distancia',
+    '${e}_rostro_perdido',
+  ],
+  'diferencia_interocular_logmar',
+  'color_aciertos',
+  'color_total',
+  'color_sin_respuesta',
+  'color_resultado',
+  'color_tipo',
+  for (final e in ['od', 'oi']) ...[
+    'clinico_${e}_esfera',
+    'clinico_${e}_cilindro',
+    'clinico_${e}_eje',
+    'clinico_${e}_agudeza_logmar',
+  ],
+  'clinico_ishihara_impreso_aciertos',
+  'observaciones',
+]);
+
+String _num(double? v, [int decimals = 1]) =>
+    v == null ? '' : v.toStringAsFixed(decimals);
+
+String _tenths(int? t) => t == null ? '' : (t / 10).toStringAsFixed(1);
+
+String _bool(bool b) => b ? '1' : '0';
+
+/// Celdas de una sesión, en el orden de [csvHeader].
+List<String> sessionRow(SessionResult s) {
+  final i = interpret(s);
+  final c = s.calibration;
+  final recommendation = switch (i.recommendation) {
+    Recommendation.refer => 'derivar',
+    Recommendation.repeat => 'repetir',
+    Recommendation.noFindings => 'sin_senales',
+  };
+  final row = [
+    s.code,
+    s.date.toIso8601String(),
+    _bool(i.valid),
+    _bool(c?.demo ?? false),
+    i.invalidReasons.map((r) => r.name).join('|'),
+    recommendation,
+    i.reliability.name,
+    _num(c?.distanceCm),
+    _num(c?.lux),
+    _num(c?.brightness, 2),
+    for (final e in [Eye.right, Eye.left]) ...[
+      // Peor que 1,0 se exporta como 1.1 para que la columna sea numérica.
+      if (s.acuity[e] case final a?) _tenths(a.worstCaseTenths) else '',
+      if (s.acuity[e] case final a?) snellen(a.logMarTenths) else '',
+      i.eyes[e]!.acuity.name,
+      i.eyes[e]!.suspicions.map((x) => x.name).join('|'),
+      '${s.refraction[e]?.dialClockHour ?? ''}',
+      s.refraction[e]?.duochrome.name ?? '',
+      '${s.acuity[e]?.distancePauses ?? ''}',
+      if (s.acuity[e] case final a?) _bool(a.faceLost) else '',
+    ],
+    _tenths(i.interocularTenths),
+    '${s.color?.correct ?? ''}',
+    '${s.color?.total ?? ''}',
+    '${s.color?.timeouts ?? ''}',
+    i.color?.outcome.name ?? '',
+    i.color?.type?.name ?? '',
+  ];
+  return [...row, for (var k = row.length; k < csvHeader.length; k++) ''];
+}
+
+String _escape(String v) =>
+    v.contains(RegExp('[",\r\n]')) ? '"${v.replaceAll('"', '""')}"' : v;
+
+/// CSV completo, con BOM y fin de línea CRLF (RFC 4180).
+String sessionsToCsv(Iterable<SessionResult> sessions) {
+  final lines = [
+    csvHeader,
+    for (final s in sessions) sessionRow(s),
+  ].map((r) => r.map(_escape).join(','));
+  return '﻿${lines.join('\r\n')}\r\n';
+}

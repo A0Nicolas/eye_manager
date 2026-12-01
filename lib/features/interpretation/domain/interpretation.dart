@@ -3,7 +3,40 @@ library;
 
 import '../../../core/models.dart';
 
-enum AcuityStatus { notMeasured, normal, reduced }
+/// [borderline]: LogMAR 0,2 a 0,3. [reduced]: peor que 0,3.
+enum AcuityStatus { notMeasured, normal, borderline, reduced }
+
+/// Confiabilidad de la sesión según cómo se respondió.
+enum Reliability {
+  high('Alta'),
+  medium('Media'),
+  low('Baja');
+
+  const Reliability(this.label);
+  final String label;
+}
+
+/// Puntos de desconfianza: rostro perdido +1 por ojo; pausas por distancia +1
+/// desde 1 y +1 más desde 3, por ojo; láminas sin respuesta +1 desde 3 y +1
+/// más desde 6. Alta 0–1, media 2–3, baja 4 o más. Regla propia.
+int reliabilityPoints(SessionResult s) {
+  var p = 0;
+  for (final a in s.acuity.values) {
+    if (a.faceLost) p++;
+    if (a.distancePauses >= 1) p++;
+    if (a.distancePauses >= 3) p++;
+  }
+  final t = s.color?.timeouts ?? 0;
+  if (t >= 3) p++;
+  if (t >= 6) p++;
+  return p;
+}
+
+Reliability reliabilityOf(SessionResult s) => switch (reliabilityPoints(s)) {
+  <= 1 => Reliability.high,
+  <= 3 => Reliability.medium,
+  _ => Reliability.low,
+};
 
 enum Suspicion {
   myopia('miopía'),
@@ -26,17 +59,24 @@ class EyeFindings {
   final Eye eye;
   final AcuityStatus acuity;
 
-  /// Solo con agudeza reducida. Puede haber más de una.
+  /// Solo con agudeza límite o reducida. Puede haber más de una.
   final Set<Suspicion> suspicions;
 
-  /// Agudeza reducida sin signos en dial ni duocromática.
+  /// Agudeza límite o reducida sin signos en dial ni duocromática.
   final bool causeUndetermined;
 
   /// Signo en dial o duocromática con agudeza normal. Regla propia: el
   /// documento no define este caso.
   final bool isolated;
 
-  bool get needsReferral => acuity == AcuityStatus.reduced;
+  /// Reducida, o límite con algún signo de refracción.
+  bool get needsReferral =>
+      acuity == AcuityStatus.reduced ||
+      (acuity == AcuityStatus.borderline && suspicions.isNotEmpty);
+
+  /// Límite sin signos: conviene repetir.
+  bool get borderlineAlone =>
+      acuity == AcuityStatus.borderline && suspicions.isEmpty;
 }
 
 class ColorFindings {
@@ -68,6 +108,8 @@ class Interpretation {
     required this.invalidReasons,
     required this.warnings,
     required this.limitations,
+    this.interocularTenths,
+    this.reliability = Reliability.high,
   });
 
   /// Contiene siempre los dos ojos.
@@ -83,6 +125,14 @@ class Interpretation {
   /// No invalidan el resultado.
   final List<String> warnings;
   final List<String> limitations;
+
+  /// Diferencia de agudeza entre ojos en décimas; null si falta un ojo.
+  final int? interocularTenths;
+
+  bool get interocularReferral =>
+      (interocularTenths ?? 0) >= Protocol.interocularTenths;
+
+  final Reliability reliability;
 
   bool get valid => invalidReasons.isEmpty;
   bool get demo => invalidReasons.contains(InvalidReason.demo);
@@ -112,12 +162,19 @@ Interpretation interpret(SessionResult s) {
               : null,
         );
   final invalid = _invalidReasons(s);
+  final r = s.acuity[Eye.right], l = s.acuity[Eye.left];
+  final interocular = r == null || l == null
+      ? null
+      : (r.worstCaseTenths - l.worstCaseTenths).abs();
+  final reliability = reliabilityOf(s);
   final refer =
       eyes.values.any((e) => e.needsReferral) ||
+      (interocular ?? 0) >= Protocol.interocularTenths ||
       color?.outcome == ColorOutcome.redGreenSuspect;
   final repeat =
       invalid.isNotEmpty ||
-      eyes.values.any((e) => e.isolated) ||
+      reliability == Reliability.low ||
+      eyes.values.any((e) => e.isolated || e.borderlineAlone) ||
       color?.outcome == ColorOutcome.repeat;
 
   return Interpretation(
@@ -129,6 +186,8 @@ Interpretation interpret(SessionResult s) {
         ? Recommendation.repeat
         : Recommendation.noFindings,
     invalidReasons: invalid,
+    interocularTenths: interocular,
+    reliability: reliability,
     warnings: [
       for (final e in Eye.values) ...[
         if (s.acuity[e]?.faceLost ?? false)
@@ -138,10 +197,15 @@ Interpretation interpret(SessionResult s) {
           '${e.label}: la prueba se pausó por la distancia '
               '(${s.acuity[e]!.distancePauses}).',
       ],
+      if (reliability == Reliability.low)
+        'Confiabilidad baja: hubo varias interrupciones o respuestas sin '
+            'tiempo. Conviene repetir con calma.',
     ],
     limitations: [
       'La prueba se hace a 40 cm: una miopía leve puede no detectarse.',
       'La resolución de la pantalla limita la medida entre LogMAR 0,0 y 0,2.',
+      'La diferencia entre ojos de 0,2 LogMAR como motivo de derivación es '
+          'una regla de este prototipo.',
       'Las láminas de color son propias y sus umbrales no están validados.',
       'En la prueba de color, la distancia y la luz solo se comprueban al '
           'empezar.',
@@ -174,9 +238,12 @@ EyeFindings _interpretEye(SessionResult s, Eye eye) {
       isolated: signs.isNotEmpty,
     );
   }
+  final t = a.logMarTenths;
   return EyeFindings(
     eye: eye,
-    acuity: AcuityStatus.reduced,
+    acuity: t != null && t < Protocol.reducedMinTenths
+        ? AcuityStatus.borderline
+        : AcuityStatus.reduced,
     suspicions: signs,
     causeUndetermined: r != null && signs.isEmpty,
   );

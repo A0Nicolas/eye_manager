@@ -12,36 +12,74 @@ void main() {
       DuochromeAnswer.red: {Suspicion.myopia},
       DuochromeAnswer.green: {Suspicion.hyperopia},
     };
-    const reduced = {0: false, 1: false, 2: true, 10: true, null: true};
+    const statuses = {
+      0: AcuityStatus.normal,
+      1: AcuityStatus.normal,
+      2: AcuityStatus.borderline,
+      3: AcuityStatus.borderline,
+      4: AcuityStatus.reduced,
+      10: AcuityStatus.reduced,
+      null: AcuityStatus.reduced,
+    };
     for (final eye in Eye.values) {
-      for (final MapEntry(key: tenths, value: isReduced) in reduced.entries) {
-        for (final MapEntry(key: duo, value: duoSign) in duoSigns.entries) {
-          for (final dial in [null, 1, 2, 3, 4, 5, 6]) {
-            test('$eye logmar=$tenths ${duo.name} dial=$dial', () {
-              final sg = {...duoSign, if (dial != null) Suspicion.astigmatism};
-              final i = interpret(
-                session(eye: eye, tenths: tenths, duo: duo, dial: dial),
+      for (final MapEntry(key: tenths, value: status) in statuses.entries) {
+        // Otro ojo igual (sin diferencia) o en 0,0.
+        for (final other in {0, tenths ?? 10}) {
+          for (final MapEntry(key: duo, value: duoSign) in duoSigns.entries) {
+            for (final dial in [null, 1, 2, 3, 4, 5, 6]) {
+              test(
+                '$eye logmar=$tenths otro=$other ${duo.name} dial=$dial',
+                () {
+                  final sg = {
+                    ...duoSign,
+                    if (dial != null) Suspicion.astigmatism,
+                  };
+                  final i = interpret(
+                    session(
+                      eye: eye,
+                      tenths: tenths,
+                      other: other,
+                      duo: duo,
+                      dial: dial,
+                    ),
+                  );
+                  final f = i.eyes[eye]!;
+                  final worse = status != AcuityStatus.normal;
+                  expect(f.acuity, status);
+                  expect(f.suspicions, worse ? sg : isEmpty);
+                  expect(f.causeUndetermined, worse && sg.isEmpty);
+                  expect(f.isolated, !worse && sg.isNotEmpty);
+                  expect(
+                    f.needsReferral,
+                    status == AcuityStatus.reduced ||
+                        (status == AcuityStatus.borderline && sg.isNotEmpty),
+                  );
+                  final diff = ((tenths ?? 11) - other).abs();
+                  expect(i.interocularTenths, diff);
+                  final otherFindings = i.eyes.values.firstWhere(
+                    (e) => e.eye != eye,
+                  );
+                  final refer =
+                      f.needsReferral ||
+                      otherFindings.needsReferral ||
+                      diff >= 2;
+                  final repeat =
+                      sg.isNotEmpty ||
+                      f.borderlineAlone ||
+                      otherFindings.borderlineAlone;
+                  expect(
+                    i.recommendation,
+                    refer
+                        ? Recommendation.refer
+                        : repeat
+                        ? Recommendation.repeat
+                        : Recommendation.noFindings,
+                  );
+                  expect(i.valid, isTrue);
+                  expect(otherFindings.isolated, isFalse);
+                },
               );
-              final f = i.eyes[eye]!;
-              expect(
-                f.acuity,
-                isReduced ? AcuityStatus.reduced : AcuityStatus.normal,
-              );
-              expect(f.suspicions, isReduced ? sg : isEmpty);
-              expect(f.causeUndetermined, isReduced && sg.isEmpty);
-              expect(f.isolated, !isReduced && sg.isNotEmpty);
-              expect(
-                i.recommendation,
-                isReduced
-                    ? Recommendation.refer
-                    : sg.isEmpty
-                    ? Recommendation.noFindings
-                    : Recommendation.repeat,
-              );
-              expect(i.valid, isTrue);
-              final other = i.eyes.values.firstWhere((e) => e.eye != eye);
-              expect(other.needsReferral || other.isolated, isFalse);
-            });
+            }
           }
         }
       }
@@ -189,8 +227,8 @@ void main() {
   });
 
   test('limitaciones', () {
-    expect(interpret(session()).limitations, hasLength(6));
-    expect(interpret(session(dial: 2)).limitations, hasLength(7));
+    expect(interpret(session()).limitations, hasLength(7));
+    expect(interpret(session(dial: 2)).limitations, hasLength(8));
     final text = interpret(session()).limitations.join(' ');
     expect(text, contains('la distancia y la luz solo se comprueban al'));
     expect(text, contains('pero no se mide'));
@@ -198,7 +236,75 @@ void main() {
     final noDemo = interpret(
       session(dial: 2, calibration: const CalibrationResult()),
     );
-    expect(noDemo.limitations, hasLength(6));
+    expect(noDemo.limitations, hasLength(7));
     expect(noDemo.showsClassification, isFalse);
+  });
+
+  test('límite sin signos en ambos ojos: repetir, sin derivar', () {
+    final i = interpret(session(tenths: 2, other: 2));
+    expect(i.eyes[Eye.right]!.acuity, AcuityStatus.borderline);
+    expect(i.eyes[Eye.right]!.borderlineAlone, isTrue);
+    expect(i.interocularTenths, 0);
+    expect(i.recommendation, Recommendation.repeat);
+  });
+
+  test('límite con signo: derivar', () {
+    final i = interpret(session(tenths: 3, other: 3, dial: 2));
+    expect(i.eyes[Eye.right]!.needsReferral, isTrue);
+    expect(i.recommendation, Recommendation.refer);
+  });
+
+  test('diferencia entre ojos de 0,2 deriva aunque ambos sean normales', () {
+    expect(
+      interpret(session(tenths: 1, other: 0)).recommendation,
+      Recommendation.noFindings,
+    );
+    final i = interpret(session(tenths: 2, other: 0));
+    expect(i.interocularReferral, isTrue);
+    expect(i.recommendation, Recommendation.refer);
+  });
+
+  test('peor que 1,0 cuenta como 1,1 en la diferencia', () {
+    expect(interpret(session(tenths: null, other: 10)).interocularTenths, 1);
+    expect(interpret(session(tenths: null, other: 0)).interocularTenths, 11);
+  });
+
+  group('confiabilidad', () {
+    for (final (name, s, points, level) in [
+      ('limpia', session(), 0, Reliability.high),
+      ('rostro perdido', session(faceLost: true), 1, Reliability.high),
+      (
+        'rostro + 2 pausas',
+        session(faceLost: true, pauses: 2),
+        2,
+        Reliability.medium,
+      ),
+      (
+        '3 pausas + rostro',
+        session(faceLost: true, pauses: 3),
+        3,
+        Reliability.medium,
+      ),
+      (
+        '3 pausas + rostro + 6 sin respuesta',
+        session(faceLost: true, pauses: 3, timeouts: 6),
+        5,
+        Reliability.low,
+      ),
+    ]) {
+      test(name, () {
+        expect(reliabilityPoints(s), points);
+        expect(reliabilityOf(s), level);
+        expect(interpret(s).reliability, level);
+      });
+    }
+
+    test('baja convierte sin señales en repetir, pero no oculta derivar', () {
+      final low = session(faceLost: true, pauses: 3, timeouts: 6);
+      expect(interpret(low).recommendation, Recommendation.repeat);
+      expect(interpret(low).warnings.last, startsWith('Confiabilidad baja'));
+      final refer = session(faceLost: true, pauses: 3, timeouts: 6, tenths: 5);
+      expect(interpret(refer).recommendation, Recommendation.refer);
+    });
   });
 }
