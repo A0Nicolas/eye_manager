@@ -1,0 +1,325 @@
+import 'package:eye_manager/core/models.dart';
+import 'package:eye_manager/design/design.dart';
+import 'package:eye_manager/features/result/presentation/result_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../interpretation/session_fixture.dart';
+
+const demo = CalibrationResult(
+  distanceCm: 40,
+  lux: 300,
+  brightness: 1,
+  demo: true,
+);
+
+Future<void> pump(
+  WidgetTester tester,
+  SessionResult s, {
+  VoidCallback? onRestart,
+  Size size = const Size(384, 853),
+  double scale = 1,
+}) async {
+  tester.view.devicePixelRatio = 1.875;
+  tester.view.physicalSize = size * 1.875;
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+  // El resultado va apilado, para detectar si Atrás lo cierra.
+  final nav = GlobalKey<NavigatorState>();
+  await tester.pumpWidget(
+    MaterialApp(
+      navigatorKey: nav,
+      theme: buildAppTheme(),
+      home: const Text('INICIO'),
+    ),
+  );
+  nav.currentState!
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              ResultScreen(session: s, onRestart: onRestart ?? () {}),
+        ),
+      )
+      .ignore();
+  await tester.pumpAndSettle();
+}
+
+void has(String text) => expect(find.textContaining(text), findsWidgets);
+void hasNot(String text) => expect(
+  find.textContaining(RegExp(text, caseSensitive: false)),
+  findsNothing,
+);
+
+void main() {
+  test('Snellen con los valores normalizados', () {
+    const expected = [20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200];
+    for (final (t, x) in expected.indexed) {
+      expect(snellen(t), '20/$x');
+    }
+    expect(snellen(null), 'peor que 20/200');
+  });
+
+  testWidgets('sin hallazgos', (tester) async {
+    await pump(tester, session());
+    for (final t in [
+      'EM-1',
+      '30/11/2026 09:05',
+      'Sin hallazgos en este tamizaje',
+      'no se guarda',
+      '20/20',
+      'Todas las líneas iguales',
+      'Igual en ambos',
+      'miopía leve puede no detectarse',
+      'resolución de la pantalla',
+      'no están validados',
+      'No es un diagnóstico ni reemplaza al optómetra u oftalmólogo',
+      '40,0 cm',
+      '300,0 lx',
+      '100,0 %',
+      'Brillo solicitado',
+      'la distancia y la luz solo se comprueban al empezar',
+      'pero no se mide',
+      'puede favorecer las líneas horizontales y verticales',
+    ]) {
+      has(t);
+    }
+    hasNot('no válido');
+    expect(find.byType(LogMarScale), findsNWidgets(2));
+    expect(find.byType(ScoreScale), findsOneWidget);
+  });
+
+  testWidgets('derivación con sospechas', (tester) async {
+    await pump(
+      tester,
+      session(
+        tenths: null,
+        duo: DuochromeAnswer.red,
+        dial: 3,
+        correct: 13,
+        type: ColorType.protan,
+      ),
+    );
+    for (final t in [
+      'Te recomendamos una revisión visual',
+      'Derivar',
+      'Sospecha de miopía y astigmatismo',
+      'línea 3–9',
+      'Más nítido en rojo',
+      'peor que 20/200',
+      'Sospecha de dificultad rojo-verde',
+      'tipo protán',
+    ]) {
+      has(t);
+    }
+    hasNot('sin hallazgos');
+  });
+
+  testWidgets('tipo no determinado y línea 12–6', (tester) async {
+    await pump(tester, session(tenths: 2, dial: 6, correct: 5));
+    has('Tipo no determinado');
+    has('línea 12–6');
+    has('20/32');
+  });
+
+  testWidgets('causa no determinada', (tester) async {
+    await pump(tester, session(tenths: 2));
+    has('Agudeza reducida, causa no determinada');
+  });
+
+  testWidgets('hallazgo aislado: repetir', (tester) async {
+    await pump(tester, session(duo: DuochromeAnswer.green));
+    has('Conviene repetir la evaluación');
+    has('Hallazgo aislado con agudeza normal');
+    hasNot('sospecha de hipermetropía');
+  });
+
+  testWidgets('faceLost se advierte', (tester) async {
+    await pump(tester, session(faceLost: true));
+    has(
+      'Ojo derecho: durante parte de la prueba no se pudo comprobar la '
+      'distancia (rostro fuera de vista o cámara interrumpida).',
+    );
+    has('Sin hallazgos');
+  });
+
+  for (final (name, s) in [
+    ('demo', session(calibration: demo)),
+    ('demo con signos', session(calibration: demo, tenths: 5, correct: 3)),
+    ('incompleta', session()..color = null),
+    ('vacía', SessionResult(code: 'X', date: DateTime(2026))),
+  ]) {
+    testWidgets('no válida: $name', (tester) async {
+      await pump(tester, s);
+      has('NO VÁLIDO');
+      has('Resultado no válido');
+      hasNot('sin hallazgos');
+      hasNot('te recomendamos');
+      expect(find.byType(LogMarScale), findsNWidgets(s.acuity.length));
+      expect(find.text('NO VÁLIDO').hitTestable(), findsOneWidget);
+    });
+  }
+
+  SessionResult signs(CalibrationResult c, [ColorType? type]) => session(
+    calibration: c,
+    tenths: 5,
+    duo: DuochromeAnswer.red,
+    correct: 3,
+    type: type,
+  );
+  const dark = CalibrationResult(distanceCm: 40, lux: 50, brightness: 1);
+
+  // En una sesión no válida ningún texto empieza por una clasificación.
+  final classified = RegExp(
+    r'^(Agudeza (normal|reducida)|Sospecha|Hallazgo|Visión del color normal|'
+    r'Conviene repetir)',
+  );
+
+  for (final (type, label) in [
+    (ColorType.protan, 'sospecha de tipo protán'),
+    (ColorType.deutan, 'sospecha de tipo deután'),
+    (null, 'tipo no determinado'),
+  ]) {
+    testWidgets('demo: clasificación solo como ejemplo, $type', (tester) async {
+      await pump(tester, signs(demo, type));
+      expect(find.text('Medición informativa, no válida'), findsNWidgets(3));
+      for (final t in [
+        'Ejemplo del clasificador: sospecha de miopía.',
+        'Ejemplo del clasificador: agudeza normal.',
+        'Ejemplo del clasificador: sospecha de dificultad rojo-verde; $label.',
+      ]) {
+        expect(find.text(t), findsOneWidget);
+      }
+      expect(find.textContaining(classified), findsNothing);
+    });
+  }
+
+  for (final (name, s) in [
+    ('con signos', signs(dark, ColorType.protan)),
+    ('normal', session(calibration: dark)),
+    ('aislado', session(calibration: dark, dial: 2, correct: 15)),
+    ('sin refracción', signs(dark)..refraction.clear()),
+    ('sin calibración', signs(dark, ColorType.deutan)..calibration = null),
+  ]) {
+    testWidgets('no válida sin demo, $name: sin clasificación', (tester) async {
+      await pump(tester, s);
+      expect(find.text('Medición informativa, no válida'), findsNWidgets(3));
+      for (final t in [
+        'ejemplo del clasificador',
+        'sospecha',
+        'aislado',
+        'agudeza normal',
+        'agudeza reducida',
+        'causa no determinada',
+        'color normal',
+        'conviene repetir',
+        'protán',
+        'deután',
+        'tipo no determinado',
+      ]) {
+        hasNot(t);
+      }
+      // Las mediciones siguen visibles.
+      expect(find.byType(LogMarScale), findsNWidgets(2));
+      expect(find.byType(ScoreScale), findsOneWidget);
+    });
+  }
+
+  testWidgets('no válida: lo no medido se sigue indicando', (tester) async {
+    await pump(tester, SessionResult(code: 'X', date: DateTime(2026)));
+    expect(find.text('Agudeza no medida'), findsNWidgets(2));
+    has('Prueba no realizada');
+    hasNot('Medición informativa');
+  });
+
+  testWidgets('Nueva evaluación pide confirmación', (tester) async {
+    var n = 0;
+    await pump(tester, session(), onRestart: () => n++);
+    await tester.tap(find.text('Nueva evaluación'));
+    await tester.pumpAndSettle();
+    expect(n, 0);
+    await tester.tap(find.text('Seguir viendo'));
+    await tester.pumpAndSettle();
+    expect(n, 0);
+    has('Tu resultado');
+    await tester.tap(find.text('Nueva evaluación'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Descartar y empezar'));
+    await tester.pumpAndSettle();
+    expect(n, 1);
+  });
+
+  testWidgets('Atrás y salir no pierden el resultado', (tester) async {
+    var n = 0;
+    await pump(tester, session(), onRestart: () => n++);
+    // Atrás abre el diálogo; un segundo Atrás solo lo cierra.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    has('¿Salir del resultado?');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('¿Salir del resultado?'), findsNothing);
+    has('Tu resultado');
+    await tester.tap(find.byTooltip('Salir de la evaluación'));
+    await tester.pumpAndSettle();
+    has('¿Salir del resultado?');
+    expect(n, 0);
+    await tester.tap(find.text('Descartar y empezar'));
+    await tester.pumpAndSettle();
+    expect(n, 1);
+  });
+
+  testWidgets('doble toque en el diálogo no cierra el resultado', (
+    tester,
+  ) async {
+    await pump(tester, session());
+    await tester.tap(find.text('Nueva evaluación'));
+    await tester.pumpAndSettle();
+    final keep = tester.widget<PrimaryButton>(
+      find.widgetWithText(PrimaryButton, 'Seguir viendo'),
+    );
+    keep.onPressed!();
+    keep.onPressed!();
+    await tester.pumpAndSettle();
+    has('Tu resultado');
+    expect(find.text('INICIO'), findsNothing);
+  });
+
+  final cases = {
+    'normal': session(),
+    'derivar': session(
+      tenths: null,
+      duo: DuochromeAnswer.green,
+      dial: 6,
+      correct: 3,
+      faceLost: true,
+      pauses: 3,
+    ),
+    'repetir': session(dial: 1, correct: 15),
+    'demo': session(calibration: const CalibrationResult(demo: true)),
+    'demo con signos': signs(const CalibrationResult(demo: true)),
+    'no válida sin demo': signs(dark),
+    'vacía': SessionResult(code: 'EM-123456789', date: DateTime(2026)),
+  };
+  for (final size in const [Size(384, 853), Size(320, 568)]) {
+    for (final scale in [1.0, 1.5]) {
+      for (final MapEntry(:key, value: s) in cases.entries) {
+        testWidgets('sin desborde: $key $size ×$scale', (tester) async {
+          await pump(tester, s, size: size, scale: scale);
+          expect(tester.takeException(), isNull);
+          // El aviso y la acción caben siempre, sin desplazarse.
+          final button = tester.getRect(find.byType(PrimaryButton));
+          expect(button.bottom, lessThanOrEqualTo(size.height));
+          expect(
+            find.textContaining('No es un diagnóstico').hitTestable(),
+            findsOneWidget,
+          );
+          await tester.tap(find.byType(PrimaryButton));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          has('¿Salir del resultado?');
+        });
+      }
+    }
+  }
+}
