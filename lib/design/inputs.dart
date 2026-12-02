@@ -255,80 +255,111 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.remaining != remaining;
 }
 
-/// Hacia dónde apunta la abertura de la Landolt-C.
+/// Hacia dónde apunta la abertura de la Landolt-C, en sentido horario desde
+/// arriba. Mismos nombres que `LandoltOrientation`.
 enum OptotypeDirection {
   up('arriba', Icons.arrow_upward_rounded),
+  upRight('arriba a la derecha', Icons.north_east_rounded),
   right('la derecha', Icons.arrow_forward_rounded),
+  downRight('abajo a la derecha', Icons.south_east_rounded),
   down('abajo', Icons.arrow_downward_rounded),
-  left('la izquierda', Icons.arrow_back_rounded);
+  downLeft('abajo a la izquierda', Icons.south_west_rounded),
+  left('la izquierda', Icons.arrow_back_rounded),
+  upLeft('arriba a la izquierda', Icons.north_west_rounded);
 
   const OptotypeDirection(this.label, this.icon);
 
   /// Se lee tras "hacia".
   final String label;
   final IconData icon;
+
+  bool get diagonal => index.isOdd;
 }
 
-/// Control de respuesta de la Landolt-C.
+/// Control de respuesta de la Landolt-C: teclado 3 × 3 con las 8 direcciones
+/// alrededor y «No la distingo» en el centro (docs/contexto/03). Botones de
+/// 64 dp de alto separados 8 dp.
 class DirectionPad extends StatelessWidget {
   const DirectionPad({
     super.key,
     required this.onDirection,
     this.onUnsure,
     this.enabled = true,
+    this.diagonals = true,
   });
   final ValueChanged<OptotypeDirection> onDirection;
 
-  /// null oculta "No la distingo".
+  /// null oculta «No la distingo».
   final VoidCallback? onUnsure;
   final bool enabled;
+
+  /// false deshabilita las diagonales: en tamaños pequeños solo hay 4
+  /// direcciones posibles.
+  final bool diagonals;
+
+  static const unsureKey = ValueKey('unsure');
+  static const double keyHeight = 64;
+
+  /// Posición de cada dirección en la rejilla; null = centro.
+  static const _grid = [
+    [OptotypeDirection.upLeft, OptotypeDirection.up, OptotypeDirection.upRight],
+    [OptotypeDirection.left, null, OptotypeDirection.right],
+    [
+      OptotypeDirection.downLeft,
+      OptotypeDirection.down,
+      OptotypeDirection.downRight,
+    ],
+  ];
 
   @override
   Widget build(BuildContext context) => Center(
     heightFactor: 1,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
+      constraints: const BoxConstraints(maxWidth: 360),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacing.sm,
         children: [
-          _key(OptotypeDirection.up),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _key(OptotypeDirection.left),
-              const SizedBox(width: 72),
-              _key(OptotypeDirection.right),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _key(OptotypeDirection.down),
-          if (onUnsure != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            _TestKey(
-              semanticLabel: 'No la distingo',
-              onTap: enabled ? onUnsure : null,
-              child: const Text(
-                'No la distingo',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
+          for (final row in _grid)
+            Row(
+              spacing: AppSpacing.sm,
+              children: [for (final d in row) Expanded(child: _cell(d))],
             ),
-          ],
         ],
       ),
     ),
   );
 
-  Widget _key(OptotypeDirection d) => SizedBox(
-    width: 88,
-    child: _TestKey(
+  Widget _cell(OptotypeDirection? d) {
+    if (d == null) {
+      if (onUnsure == null) return const SizedBox(height: keyHeight);
+      return _TestKey(
+        key: unsureKey,
+        semanticLabel: 'No la distingo',
+        height: keyHeight,
+        onTap: enabled ? onUnsure : null,
+        child: const SizedBox(
+          width: 84,
+          child: Text(
+            'No la distingo',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
+      );
+    }
+    final available = diagonals || !d.diagonal;
+    return _TestKey(
       key: ValueKey(d),
-      semanticLabel: 'Abertura hacia ${d.label}',
-      height: 60,
-      onTap: enabled ? () => onDirection(d) : null,
+      semanticLabel: available
+          ? 'Abertura hacia ${d.label}'
+          : 'Abertura hacia ${d.label}, no disponible en este tamaño',
+      height: keyHeight,
+      onTap: enabled && available ? () => onDirection(d) : null,
       child: Icon(d.icon),
-    ),
-  );
+    );
+  }
 }
 
 /// Opción de una elección única.

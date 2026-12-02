@@ -332,6 +332,33 @@ void main() {
       at(OptotypeDirection.up).dy,
       lessThan(at(OptotypeDirection.down).dy),
     );
+    // Rejilla 3 × 3: diagonales en las esquinas y «No la distingo» al centro.
+    final center = t.getCenter(find.byKey(DirectionPad.unsureKey));
+    expect(at(OptotypeDirection.upLeft).dx, at(OptotypeDirection.left).dx);
+    expect(at(OptotypeDirection.upLeft).dy, at(OptotypeDirection.up).dy);
+    expect(at(OptotypeDirection.downRight).dx, at(OptotypeDirection.right).dx);
+    expect(at(OptotypeDirection.downRight).dy, at(OptotypeDirection.down).dy);
+    expect(center.dx, closeTo(at(OptotypeDirection.up).dx, 0.5));
+    expect(center.dy, closeTo(at(OptotypeDirection.left).dy, 0.5));
+    // Botones de al menos 56 dp de alto.
+    for (final d in OptotypeDirection.values) {
+      expect(
+        t.getSize(find.byKey(ValueKey(d))).height,
+        greaterThanOrEqualTo(56),
+      );
+    }
+  });
+
+  testWidgets('sin diagonales: deshabilitadas, sin respuesta', (t) async {
+    final got = <OptotypeDirection>[];
+    await _pump(t, _page(DirectionPad(onDirection: got.add, diagonals: false)));
+    for (final d in OptotypeDirection.values) {
+      await t.tap(find.byKey(ValueKey(d)));
+    }
+    expect(got, [
+      for (final d in OptotypeDirection.values)
+        if (!d.diagonal) d,
+    ]);
   });
 
   testWidgets('el medidor indica hacia dónde moverse', (t) async {

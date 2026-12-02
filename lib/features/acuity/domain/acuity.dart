@@ -1,18 +1,11 @@
 /// Agudeza visual (Dart puro): optotipo, tamaños y orientaciones.
 ///
-/// La escalera por líneas ([AcuityStaircase]) queda solo hasta que la pantalla
-/// pase al motor letra a letra (acuity_engine.dart).
+/// La prueba en sí está en acuity_engine.dart.
 library;
 
 import 'dart:math' as math;
 
 const double testDistanceMm = 400;
-const int firstLineTenths = 10;
-const int optotypesPerLine = 5;
-const int hitsToPass = 3;
-
-/// Hasta esta línea la abertura mide menos de 2 px en el teléfono de prueba.
-const int limitedResolutionMaxTenths = 2;
 
 /// Diámetro del optotipo en píxeles físicos: 5′ × 10^LogMAR a 40 cm
 /// (Landolt C, ISO 8596). [tenths] en décimas de LogMAR.
@@ -86,44 +79,5 @@ class OrientationSequence {
     final o = options[_random.nextInt(options.length)];
     _repeated = o == _last;
     return _last = o;
-  }
-}
-
-/// Escalera de 1,0 a 0,0 en pasos de 0,1. Inmutable.
-class AcuityStaircase {
-  const AcuityStaircase() : this._(firstLineTenths, 0, 0, null, false);
-
-  const AcuityStaircase._(
-    this.lineTenths,
-    this.index,
-    this.hits,
-    this.resultTenths,
-    this.finished,
-  );
-
-  /// Línea en curso.
-  final int lineTenths;
-
-  /// Optotipos ya respondidos en la línea, 0..4.
-  final int index;
-  final int hits;
-
-  /// Última línea aprobada. null = ninguna (peor que 1,0).
-  final int? resultTenths;
-  final bool finished;
-
-  /// Registra una respuesta. "No la distingo" es [correct] = false.
-  AcuityStaircase answer({required bool correct}) {
-    if (finished) throw StateError('La prueba ya terminó');
-    final h = hits + (correct ? 1 : 0);
-    if (index + 1 < optotypesPerLine) {
-      return AcuityStaircase._(lineTenths, index + 1, h, resultTenths, false);
-    }
-    if (h < hitsToPass) {
-      return AcuityStaircase._(lineTenths, index, h, resultTenths, true);
-    }
-    return lineTenths == 0
-        ? AcuityStaircase._(0, index, h, 0, true)
-        : AcuityStaircase._(lineTenths - 1, 0, 0, lineTenths, false);
   }
 }

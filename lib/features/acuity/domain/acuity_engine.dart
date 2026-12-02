@@ -177,6 +177,18 @@ class AcuityEngine {
   /// Opciones para un nivel: 8 si la abertura mide al menos 3 px físicos.
   int choicesFor(int centi) => gapPx(centi, dpi) >= minGapPxForEight ? 8 : 4;
 
+  /// Sortea otra orientación para el mismo ensayo, sin registrar nada. Se usa
+  /// al reanudar tras una pausa: el optotipo interrumpido pudo verse de cerca.
+  void reshow() {
+    final c = current;
+    _current = AcuityPresentation(
+      levelCenti: c.levelCenti,
+      orientation: _sequence.next(c.choices),
+      choices: c.choices,
+      kind: c.kind,
+    );
+  }
+
   void explained() {
     if (!_needsReexplain) throw StateError('No hacía falta explicar');
     _needsReexplain = false;

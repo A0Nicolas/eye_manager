@@ -3,15 +3,6 @@ import 'dart:math';
 import 'package:eye_manager/features/acuity/domain/acuity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-AcuityStaircase _line(AcuityStaircase s, int hits) {
-  for (var i = 0; i < 5; i++) {
-    expect(s.finished, isFalse);
-    expect(s.index, i);
-    s = s.answer(correct: i >= 5 - hits);
-  }
-  return s;
-}
-
 void main() {
   test('tamaños en píxeles a 260,11 dpi', () {
     expect(optotypeDiameterPx(0, 260.11), closeTo(5.96, 0.005));
@@ -33,43 +24,6 @@ void main() {
           '20/$x',
       ],
     );
-  });
-
-  for (var hits = 0; hits <= 5; hits++) {
-    test('línea con $hits/5', () {
-      final s = _line(const AcuityStaircase(), hits);
-      expect(s.finished, hits < 3);
-      expect(s.resultTenths, hits < 3 ? isNull : 10);
-      expect(s.lineTenths, hits < 3 ? 10 : 9);
-      expect(s.hits, hits < 3 ? hits : 0);
-    });
-  }
-
-  test('para al fallar y devuelve la última aprobada, de null a 0', () {
-    for (var passed = 0; passed <= 10; passed++) {
-      var s = const AcuityStaircase();
-      for (var i = 0; i < passed; i++) {
-        s = _line(s, 3);
-      }
-      s = _line(s, 2);
-      expect(s.finished, isTrue);
-      expect(s.resultTenths, passed == 0 ? null : 11 - passed);
-      expect(() => s.answer(correct: true), throwsStateError);
-    }
-    var s = const AcuityStaircase();
-    for (var i = 0; i < 11; i++) {
-      s = _line(s, 3);
-    }
-    expect(s.finished, isTrue);
-    expect(s.resultTenths, 0);
-  });
-
-  test('no se acorta aunque ya esté decidida', () {
-    var s = const AcuityStaircase();
-    for (var i = 0; i < 4; i++) {
-      s = s.answer(correct: false);
-      expect(s.finished, isFalse);
-    }
   });
 
   test('orientaciones: las cuatro, y nunca tres iguales seguidas', () {

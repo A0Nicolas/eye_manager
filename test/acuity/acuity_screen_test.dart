@@ -5,6 +5,7 @@ import 'package:eye_manager/core/distance.dart';
 import 'package:eye_manager/core/models.dart';
 import 'package:eye_manager/design/design.dart';
 import 'package:eye_manager/features/acuity/domain/acuity.dart';
+import 'package:eye_manager/features/acuity/domain/acuity_engine.dart';
 import 'package:eye_manager/features/acuity/presentation/acuity_screen.dart';
 import 'package:eye_manager/features/acuity/presentation/landolt_c.dart';
 import 'package:flutter/rendering.dart';
@@ -29,6 +30,7 @@ class _FakeMonitor extends DistanceMonitor {
 }
 
 const _dpr = 1.875;
+const _dpi = 260.11;
 
 void _view(WidgetTester tester, Size size, double scale) {
   tester.view.devicePixelRatio = _dpr;
@@ -42,6 +44,7 @@ class _Harness {
   final monitor = _FakeMonitor();
   final results = <AcuityResult>[];
   var exits = 0;
+  late AcuityEngine engine;
 }
 
 Future<_Harness> _pump(
@@ -57,7 +60,7 @@ Future<_Harness> _pump(
       theme: buildAppTheme(),
       home: AcuityScreen(
         eye: Eye.right,
-        dpi: 260.11,
+        dpi: _dpi,
         monitor: h.monitor,
         demo: demo,
         distanceCheck: (ready) => Scaffold(
@@ -66,6 +69,7 @@ Future<_Harness> _pump(
         onDone: h.results.add,
         onExit: () => h.exits++,
         random: Random(3),
+        debugOnEngine: (e) => h.engine = e,
       ),
     ),
   );
@@ -77,13 +81,26 @@ LandoltC _c(WidgetTester tester) => tester.widget(find.byType(LandoltC));
 Finder _key(LandoltOrientation o) =>
     find.byKey(ValueKey(OptotypeDirection.values.byName(o.name)));
 
-/// Toca la respuesta y verifica que el botón está a la vista.
-Future<void> _tap(WidgetTester tester, {required bool correct}) async {
+final _unsure = find.byKey(DirectionPad.unsureKey);
+
+/// Toca una respuesta (acierto o fallo entre las opciones disponibles) y
+/// verifica que el botón está a la vista.
+Future<void> _answer(
+  WidgetTester tester,
+  _Harness h, {
+  required bool correct,
+}) async {
   final o = _c(tester).orientation;
-  const c = LandoltOrientation.cardinal;
-  final target = correct ? o : c[(c.indexOf(o) + 1) % 4];
+  final options = LandoltOrientation.options(h.engine.current.choices);
+  final target = correct ? o : options.firstWhere((x) => x != o);
   expect(_key(target).hitTestable(), findsOneWidget);
   await tester.tap(_key(target));
+  await tester.pump();
+  await tester.pump(AcuityScreen.gap);
+}
+
+Future<void> _tapUnsure(WidgetTester tester) async {
+  await tester.tap(_unsure);
   await tester.pump();
   await tester.pump(AcuityScreen.gap);
 }
@@ -94,6 +111,32 @@ Future<void> _ready(WidgetTester tester) async {
   await tester.pump(AcuityScreen.gap);
 }
 
+/// Introducción y comprobación de distancia: queda en la práctica.
+Future<void> _start(WidgetTester tester) async {
+  await tester.tap(find.text('Empezar'));
+  await tester.pump();
+  expect(find.byType(LandoltC), findsNothing);
+  await _ready(tester);
+}
+
+/// Hasta el primer optotipo puntuable (localización en 0,5).
+Future<void> _toTest(WidgetTester tester, _Harness h) async {
+  await _start(tester);
+  await _answer(tester, h, correct: true);
+  await _answer(tester, h, correct: true);
+  expect(h.engine.current.kind, AcuityTrialKind.locate);
+}
+
+/// Responde como un observador con umbral [threshold] (centésimas) hasta
+/// terminar; null = falla todo.
+Future<void> _finish(WidgetTester tester, _Harness h, {int? threshold}) async {
+  for (var i = 0; h.results.isEmpty; i++) {
+    expect(i, lessThan(80), reason: 'la prueba no termina');
+    final level = h.engine.current.levelCenti;
+    await _answer(tester, h, correct: threshold != null && level >= threshold);
+  }
+}
+
 void _expectCover() {
   expect(find.byType(LandoltC), findsNothing);
   expect(find.byType(DirectionPad), findsNothing);
@@ -101,18 +144,20 @@ void _expectCover() {
   expect(find.text('Continuar').hitTestable(), findsOneWidget);
 }
 
-Future<void> _toTest(WidgetTester tester) async {
-  await tester.tap(find.text('Practicar'));
+/// Pausa por [s] y vuelve tras comprobar la distancia.
+Future<void> _pauseAndResume(
+  WidgetTester tester,
+  _Harness h,
+  DistanceStatus s,
+) async {
+  h.monitor.status = s;
+  await tester.pump(const Duration(seconds: 2));
   await tester.pump();
-  expect(tester.takeException(), isNull);
-  await _tap(tester, correct: true);
+  _expectCover();
+  await tester.tap(find.text('Continuar'));
+  await tester.pump();
+  h.monitor.status = DistanceStatus.ok;
   await _ready(tester);
-}
-
-Future<void> _line(WidgetTester tester, int hits, {int of = 5}) async {
-  for (var i = 0; i < of; i++) {
-    await _tap(tester, correct: i < hits);
-  }
 }
 
 void main() {
@@ -188,79 +233,240 @@ void main() {
     }
   });
 
+  testWidgets('diagonales: la abertura está en su dirección', (tester) async {
+    for (final o in LandoltOrientation.values.where((o) => o.diagonal)) {
+      _view(tester, const Size(384, 853), 1);
+      final px = optotypeDiameterPxCenti(100, _dpi);
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: boundary,
+            child: ColoredBox(
+              color: AppColors.testWhite,
+              child: Center(
+                child: LandoltC(diameterPx: px, orientation: o),
+              ),
+            ),
+          ),
+        ),
+      );
+      final box =
+          boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      late ui.Image image;
+      final data = (await tester.runAsync(() async {
+        image = await box.toImage(pixelRatio: _dpr);
+        return image.toByteData();
+      }))!;
+      int lum(int x, int y) => data.getUint8((y * image.width + x) * 4);
+      final ctr = tester.getCenter(find.byType(LandoltC)) * _dpr;
+      final r = px * 0.4;
+      for (final other in LandoltOrientation.values) {
+        final a = other.degrees * pi / 180;
+        final x = (ctr.dx + r * sin(a)).round();
+        final y = (ctr.dy - r * cos(a)).round();
+        expect(
+          lum(x, y),
+          other == o ? greaterThan(200) : lessThan(90),
+          reason: '$o vista hacia $other',
+        );
+      }
+      image.dispose();
+    }
+  });
+
   for (final size in const [Size(384, 853), Size(320, 568)]) {
     for (final scale in [1.0, 1.5]) {
       testWidgets('completa sin desbordes $size x$scale', (tester) async {
         final h = await _pump(tester, size: size, scale: scale);
-        await _toTest(tester);
-        for (var t = 10; t >= 0; t--) {
+        await _toTest(tester, h);
+        var sawFour = false;
+        for (var i = 0; h.results.isEmpty; i++) {
+          expect(i, lessThan(80));
+          final c = h.engine.current;
           expect(
             tester.getSize(find.byType(LandoltC)).width * _dpr,
-            closeTo(optotypeDiameterPx(t, 260.11), 1e-6),
+            closeTo(optotypeDiameterPxCenti(c.levelCenti, _dpi), 1e-6),
           );
+          // Sin avisos que delaten el tamaño: las diagonales se deshabilitan.
           expect(
-            find.textContaining('Resolución'),
-            t <= 2 ? findsOneWidget : findsNothing,
+            tester.widget<DirectionPad>(find.byType(DirectionPad)).diagonals,
+            c.choices == 8,
           );
+          sawFour |= c.choices == 4;
           expect(tester.takeException(), isNull);
-          await _line(tester, 3);
+          await _answer(tester, h, correct: c.levelCenti >= 30);
         }
-        expect(h.results.single.logMarCenti, 0);
-        expect(h.results.single.eye, Eye.right);
-        expect(h.results.single.faceLost, isFalse);
-        expect(h.results.single.distancePauses, 0);
+        expect(sawFour, isTrue);
+        final r = h.results.single;
+        expect(r.eye, Eye.right);
+        expect(r.logMarCenti, isNotNull);
+        expect(r.ciLowCenti, isNotNull);
+        expect(r.ciHighCenti, greaterThanOrEqualTo(r.ciLowCenti!));
+        expect(r.trials.where((t) => t.practice), hasLength(2));
+        expect(r.trials.where((t) => t.control), hasLength(2));
+        expect(r.durationMs, isNotNull);
+        expect(r.faceLost, isFalse);
+        expect(r.distancePauses, 0);
         expect(find.byType(LandoltC), findsNothing);
         expect(tester.takeException(), isNull);
       });
 
       testWidgets('pausa sin desbordes $size x$scale', (tester) async {
         final h = await _pump(tester, size: size, scale: scale);
-        await _toTest(tester);
+        await _toTest(tester, h);
         h.monitor.status = DistanceStatus.tooFar;
         await tester.pump(const Duration(milliseconds: 800));
         await tester.pump();
         _expectCover();
         expect(tester.takeException(), isNull);
       });
+
+      testWidgets('segunda explicación sin desbordes $size x$scale', (
+        tester,
+      ) async {
+        await _pump(tester, size: size, scale: scale);
+        await _start(tester);
+        await _tapUnsure(tester);
+        await _tapUnsure(tester);
+        expect(find.text('Vamos otra vez'), findsOneWidget);
+        expect(find.text('Intentar de nuevo').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
     }
   }
 
-  testWidgets('"No la distingo" falla: resultado null tras 5', (tester) async {
+  testWidgets('la práctica va después de comprobar la distancia', (
+    tester,
+  ) async {
     final h = await _pump(tester);
-    await _toTest(tester);
-    for (var i = 0; i < 5; i++) {
-      expect(h.results, isEmpty);
-      await tester.tap(find.text('No la distingo'));
+    await tester.tap(find.text('Empezar'));
+    await tester.pump();
+    expect(find.text('LISTO'), findsOneWidget);
+    expect(find.byType(LandoltC), findsNothing);
+    await _ready(tester);
+    expect(find.textContaining('Práctica'), findsOneWidget);
+    expect(h.engine.current.kind, AcuityTrialKind.practice);
+    // Con la vigilancia activa: alejarse pausa también la práctica.
+    h.monitor.status = DistanceStatus.tooFar;
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+    _expectCover();
+  });
+
+  testWidgets('contador de optotipos', (tester) async {
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    expect(find.text('Ojo derecho · Optotipo 1 de ~20'), findsOneWidget);
+    await _answer(tester, h, correct: true);
+    expect(find.text('Ojo derecho · Optotipo 2 de ~20'), findsOneWidget);
+  });
+
+  testWidgets('falla la práctica dos veces → peor que 1,0', (tester) async {
+    final h = await _pump(tester);
+    await _start(tester);
+    await _tapUnsure(tester);
+    await _tapUnsure(tester);
+    expect(find.text('Vamos otra vez'), findsOneWidget);
+    expect(find.byType(LandoltC), findsNothing);
+    // Sin vigilar la distancia mientras lee la explicación.
+    h.monitor.status = DistanceStatus.tooFar;
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Vamos otra vez'), findsOneWidget);
+    h.monitor.status = DistanceStatus.ok;
+    await tester.tap(find.text('Intentar de nuevo'));
+    await tester.pump();
+    await tester.pump(AcuityScreen.gap);
+    expect(find.textContaining('Práctica'), findsOneWidget);
+    await _tapUnsure(tester);
+    expect(h.results, isEmpty);
+    await _tapUnsure(tester);
+    final r = h.results.single;
+    expect(r.logMarCenti, isNull);
+    expect(r.ciLowCenti, isNull);
+    expect(r.trials, hasLength(4));
+    expect(r.trials.every((t) => t.practice), isTrue);
+  });
+
+  testWidgets('tras la segunda explicación, un acierto basta', (tester) async {
+    final h = await _pump(tester);
+    await _start(tester);
+    await _tapUnsure(tester);
+    await _tapUnsure(tester);
+    await tester.tap(find.text('Intentar de nuevo'));
+    await tester.pump();
+    await tester.pump(AcuityScreen.gap);
+    await _tapUnsure(tester);
+    await _answer(tester, h, correct: true);
+    expect(h.engine.current.kind, AcuityTrialKind.locate);
+    expect(find.textContaining('Optotipo 1'), findsOneWidget);
+  });
+
+  testWidgets('falla todo: peor que 1,0 como 1,10, con controles', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    await _finish(tester, h);
+    final r = h.results.single;
+    expect(r.logMarCenti, 110);
+    expect(r.catchFailed, 2);
+  });
+
+  testWidgets('cada ensayo guarda respuesta, tiempo y opciones', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    await tester.pump(const Duration(milliseconds: 700));
+    await _tapUnsure(tester);
+    final t = h.engine.trials.last;
+    expect(t.response, isNull);
+    expect(t.correct, isFalse);
+    expect(t.rtMs, greaterThanOrEqualTo(700));
+    expect(t.choices, 8);
+    expect(t.afterPause, isFalse);
+  });
+
+  testWidgets('8 flechas con su nombre; diagonales no disponibles con 4', (
+    tester,
+  ) async {
+    final sem = tester.ensureSemantics();
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    for (final o in LandoltOrientation.values) {
+      expect(
+        find.bySemanticsLabel('Abertura hacia ${o.label}'),
+        findsOneWidget,
+      );
+    }
+    expect(find.bySemanticsLabel('No la distingo'), findsOneWidget);
+    // Acierta todo hasta llegar a un nivel con solo 4 opciones.
+    for (var i = 0; h.engine.current.choices == 8; i++) {
+      expect(i, lessThan(40));
+      await _answer(tester, h, correct: true);
+    }
+    final n = h.engine.trials.length;
+    for (final o in LandoltOrientation.values.where((o) => o.diagonal)) {
+      expect(
+        find.bySemanticsLabel(
+          'Abertura hacia ${o.label}, no disponible en este tamaño',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(_key(o));
       await tester.pump(AcuityScreen.gap);
     }
-    expect(h.results.single.logMarCenti, isNull);
-  });
-
-  testWidgets('solo la primera línea: resultado 1,00', (tester) async {
-    final h = await _pump(tester);
-    await _toTest(tester);
-    await _line(tester, 3);
-    await _line(tester, 2);
-    expect(h.results.single.logMarCenti, 100);
-  });
-
-  testWidgets('la práctica repite si falla y no puntúa', (tester) async {
-    await _pump(tester);
-    await tester.tap(find.text('Practicar'));
-    await tester.pump();
-    await _tap(tester, correct: false);
-    expect(find.textContaining('inténtalo otra vez'), findsOneWidget);
-    await _tap(tester, correct: true);
-    await _ready(tester);
-    expect(find.textContaining('Figura 1 de 5'), findsOneWidget);
+    expect(h.engine.trials, hasLength(n));
+    sem.dispose();
   });
 
   testWidgets('acierto y fallo se ven igual', (tester) async {
     Future<List<String?>> texts(bool correct) async {
       await tester.pumpWidget(const SizedBox());
-      await _pump(tester);
-      await _toTest(tester);
-      await _tap(tester, correct: correct);
+      final h = await _pump(tester);
+      await _toTest(tester, h);
+      await _answer(tester, h, correct: correct);
       return [
         for (final t in tester.widgetList<Text>(find.byType(Text))) t.data,
       ];
@@ -279,8 +485,9 @@ void main() {
       tester,
     ) async {
       final h = await _pump(tester);
-      await _toTest(tester);
-      await _tap(tester, correct: true);
+      await _toTest(tester, h);
+      await _answer(tester, h, correct: true);
+      final level = h.engine.current.levelCenti;
       h.monitor.status = s;
       await tester.pump(const Duration(milliseconds: 799));
       expect(find.byType(LandoltC), findsOneWidget);
@@ -303,36 +510,69 @@ void main() {
       expect(find.text('LISTO'), findsOneWidget);
       h.monitor.status = DistanceStatus.ok;
       await _ready(tester);
-      expect(find.textContaining('Figura 2 de 5'), findsOneWidget);
-      // Conserva el acierto previo: con dos más aprueba la línea.
-      await _line(tester, 2, of: 4);
-      expect(h.results, isEmpty);
-      await _line(tester, 0);
+      // Sigue donde estaba, sin registrar nada durante la pausa.
+      expect(find.textContaining('Optotipo 2'), findsOneWidget);
+      expect(h.engine.current.levelCenti, level);
+      await _answer(tester, h, correct: true);
+      expect(h.engine.trials.last.afterPause, isTrue);
+      await _finish(tester, h);
       final r = h.results.single;
       final out = s == DistanceStatus.tooClose || s == DistanceStatus.tooFar;
-      expect(r.logMarCenti, 100);
       expect(r.distancePauses, out ? 1 : 0);
       expect(r.faceLost, !out);
+      expect(r.trials.where((t) => t.afterPause), hasLength(1));
     });
   }
 
-  testWidgets('cada pausa sortea otro optotipo', (tester) async {
+  testWidgets('cada pausa sortea otra figura y no registra nada', (
+    tester,
+  ) async {
     final h = await _pump(tester);
-    await _toTest(tester);
-    final seen = <LandoltOrientation>[_c(tester).orientation];
+    await _toTest(tester, h);
+    final seen = {_c(tester).orientation};
     for (var i = 0; i < 12; i++) {
-      h.monitor.status = DistanceStatus.tooClose;
-      await tester.pump(const Duration(milliseconds: 800));
-      await tester.pump();
-      await tester.tap(find.text('Continuar'));
-      await tester.pump();
-      h.monitor.status = DistanceStatus.ok;
-      await _ready(tester);
+      await _pauseAndResume(tester, h, DistanceStatus.tooClose);
       seen.add(_c(tester).orientation);
     }
-    final q = OrientationSequence(Random(3))..next(); // práctica
-    expect(seen, [for (var i = 0; i < 13; i++) q.next()]);
-    expect(find.textContaining('Figura 1 de 5'), findsOneWidget);
+    expect(seen.length, greaterThan(3));
+    expect(h.engine.trials.where((t) => !t.practice), isEmpty);
+    expect(find.textContaining('Optotipo 1'), findsOneWidget);
+  });
+
+  testWidgets('pausa durante un control: lo vuelve a mostrar', (tester) async {
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    for (var i = 0; h.engine.current.kind != AcuityTrialKind.control; i++) {
+      expect(i, lessThan(40));
+      await _answer(tester, h, correct: true);
+    }
+    // Un control se ve igual que cualquier optotipo.
+    expect(find.textContaining('Optotipo'), findsOneWidget);
+    await _pauseAndResume(tester, h, DistanceStatus.tooFar);
+    expect(h.engine.current.kind, AcuityTrialKind.control);
+    await _answer(tester, h, correct: false);
+    expect(h.engine.trials.last.control, isTrue);
+    expect(h.engine.trials.last.afterPause, isTrue);
+    await _finish(tester, h, threshold: 0);
+    expect(h.results.single.catchFailed, 1);
+    expect(h.results.single.trials.where((t) => t.control), hasLength(2));
+  });
+
+  testWidgets('pausa manual: no cuenta como pausa por distancia', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    await tester.tap(find.byTooltip('Pausa'));
+    await tester.pump();
+    _expectCover();
+    await tester.tap(find.text('Continuar'));
+    await tester.pump();
+    await _ready(tester);
+    await _answer(tester, h, correct: true);
+    expect(h.engine.trials.last.afterPause, isTrue);
+    await _finish(tester, h);
+    expect(h.results.single.distancePauses, 0);
   });
 
   for (final s in [DistanceStatus.tooClose, DistanceStatus.tooFar]) {
@@ -340,22 +580,20 @@ void main() {
       for (final demo in [false, true]) {
         await tester.pumpWidget(const SizedBox());
         final h = await _pump(tester, demo: demo);
-        await _toTest(tester);
+        await _toTest(tester, h);
+        final n = h.engine.trials.length;
         h.monitor.status = s;
-        await _tap(tester, correct: true);
-        await tester.tap(find.text('No la distingo'));
+        await _answer(tester, h, correct: true);
+        await tester.tap(_unsure);
         await tester.pump(AcuityScreen.gap);
-        expect(
-          find.textContaining(demo ? 'Figura 3 de 5' : 'Figura 1 de 5'),
-          findsOneWidget,
-        );
+        expect(h.engine.trials, hasLength(demo ? n + 2 : n));
       }
     });
   }
 
   testWidgets('starting sostenido 2 s pausa y marca faceLost', (tester) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
     h.monitor.status = DistanceStatus.starting;
     await tester.pump(const Duration(milliseconds: 1999));
     expect(find.byType(LandoltC), findsOneWidget);
@@ -366,25 +604,25 @@ void main() {
     await tester.pump();
     h.monitor.status = DistanceStatus.ok;
     await _ready(tester);
-    await _line(tester, 0);
+    await _finish(tester, h);
     expect(h.results.single.faceLost, isTrue);
     expect(h.results.single.distancePauses, 0);
   });
 
   testWidgets('starting breve no pausa ni marca faceLost', (tester) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
     h.monitor.status = DistanceStatus.starting;
     await tester.pump(const Duration(milliseconds: 1999));
     h.monitor.status = DistanceStatus.ok;
     await tester.pump(const Duration(seconds: 3));
-    await _line(tester, 0);
+    await _finish(tester, h);
     expect(h.results.single.faceLost, isFalse);
   });
 
   testWidgets('alternar error e inicio no evita la pausa', (tester) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
     for (var i = 0; i < 4; i++) {
       h.monitor.status = i.isEven
           ? DistanceStatus.starting
@@ -403,8 +641,8 @@ void main() {
         ),
       );
       final h = await _pump(tester, demo: demo);
-      await _toTest(tester);
-      await _tap(tester, correct: true);
+      await _toTest(tester, h);
+      await _answer(tester, h, correct: true);
       for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
         tester.binding.handleAppLifecycleStateChanged(s);
         await tester.pump();
@@ -426,8 +664,8 @@ void main() {
       await tester.tap(find.text('Continuar'));
       await tester.pump();
       await _ready(tester);
-      expect(find.textContaining('Figura 2 de 5'), findsOneWidget);
-      await _line(tester, 0, of: 4);
+      expect(find.textContaining('Optotipo 2'), findsOneWidget);
+      await _finish(tester, h);
       expect(h.results.single.distancePauses, 0);
       expect(h.results.single.faceLost, isFalse);
     });
@@ -439,9 +677,9 @@ void main() {
         AppLifecycleState.resumed,
       ),
     );
-    await _pump(tester);
-    await _toTest(tester);
-    await tester.tap(find.text('No la distingo'));
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    await tester.tap(_unsure);
     await tester.pump();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -452,19 +690,22 @@ void main() {
 
   testWidgets('toque doble: 300 ms en blanco y sin entrada', (tester) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
+    final n = h.engine.trials.length;
     final pad = _key(LandoltOrientation.up);
     await tester.tap(pad);
     await tester.tap(pad);
     await tester.pump();
     expect(find.byType(LandoltC), findsNothing);
+    expect(h.engine.trials, hasLength(n + 1));
     await tester.tap(pad, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 299));
     expect(find.byType(LandoltC), findsNothing);
     await tester.tap(pad, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 1));
     expect(find.byType(LandoltC), findsOneWidget);
-    expect(find.textContaining('Figura 2 de 5'), findsOneWidget);
+    expect(h.engine.trials, hasLength(n + 1));
+    expect(find.textContaining('Optotipo 2'), findsOneWidget);
     // Desmontar durante el blanco no deja temporizadores.
     await tester.tap(pad);
     await tester.pumpWidget(const SizedBox());
@@ -473,7 +714,7 @@ void main() {
 
   testWidgets('fuera de rango breve o alterno', (tester) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
     h.monitor.status = DistanceStatus.tooFar;
     await tester.pump(const Duration(milliseconds: 500));
     h.monitor.status = DistanceStatus.ok;
@@ -491,7 +732,9 @@ void main() {
   testWidgets('ya fuera de rango al empezar', (tester) async {
     final h = await _pump(tester);
     h.monitor.status = DistanceStatus.tooFar;
-    await _toTest(tester);
+    await tester.tap(find.text('Empezar'));
+    await tester.pump();
+    await _ready(tester);
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump();
     expect(find.byType(LandoltC), findsNothing);
@@ -500,11 +743,11 @@ void main() {
   for (final s in [DistanceStatus.noFace, DistanceStatus.faceTurned]) {
     testWidgets('$s no pausa y marca faceLost', (tester) async {
       final h = await _pump(tester);
-      await _toTest(tester);
+      await _toTest(tester, h);
       h.monitor.status = s;
       await tester.pump(const Duration(seconds: 3));
       expect(find.byType(LandoltC), findsOneWidget);
-      await _line(tester, 0);
+      await _finish(tester, h);
       expect(h.results.single.faceLost, isTrue);
       expect(h.results.single.distancePauses, 0);
     });
@@ -514,8 +757,8 @@ void main() {
     final h = await _pump(tester);
     h.monitor.status = DistanceStatus.noFace;
     h.monitor.status = DistanceStatus.ok;
-    await _toTest(tester);
-    await _line(tester, 0);
+    await _toTest(tester, h);
+    await _finish(tester, h);
     expect(h.results.single.faceLost, isFalse);
   });
 
@@ -523,7 +766,7 @@ void main() {
     tester,
   ) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
     h.monitor.status = DistanceStatus.tooClose;
     await tester.pump(const Duration(milliseconds: 500));
     h.monitor.status = DistanceStatus.ok;
@@ -532,14 +775,14 @@ void main() {
     expect(find.byType(LandoltC), findsNothing);
     await tester.pump(AcuityScreen.gap);
     expect(find.byType(LandoltC), findsOneWidget);
-    expect(find.textContaining('Figura 1 de 5'), findsOneWidget);
-    await _line(tester, 0);
+    expect(find.textContaining('Optotipo 1'), findsOneWidget);
+    await _finish(tester, h);
     expect(h.results.single.distancePauses, 0);
   });
 
   testWidgets('acercarse hasta perder el rostro pausa', (tester) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
     h.monitor.status = DistanceStatus.tooClose;
     await tester.pump(const Duration(milliseconds: 400));
     h.monitor.status = DistanceStatus.noFace;
@@ -551,19 +794,19 @@ void main() {
 
   testWidgets('en demo no pausa', (tester) async {
     final h = await _pump(tester, demo: true);
-    await _toTest(tester);
+    await _toTest(tester, h);
     for (final s in DistanceStatus.values) {
       h.monitor.status = s;
       await tester.pump(const Duration(seconds: 3));
       expect(find.byType(LandoltC), findsOneWidget, reason: '$s');
     }
-    await _line(tester, 0);
+    await _finish(tester, h);
     expect(h.results.single.distancePauses, 0);
   });
 
   testWidgets('salir, y desmontar con temporizador activo', (tester) async {
     final h = await _pump(tester);
-    await _toTest(tester);
+    await _toTest(tester, h);
     await tester.tap(find.byTooltip('Salir de la evaluación'));
     expect(h.exits, 1);
     h.monitor.status = DistanceStatus.tooFar;

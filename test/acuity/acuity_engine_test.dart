@@ -366,6 +366,20 @@ void main() {
     });
   });
 
+  test('reshow: mismo ensayo con otra orientación, sin registrar', () {
+    final e = AcuityEngine(dpi: sharpDpi, random: Random(2));
+    final seen = {e.current.orientation};
+    for (var i = 0; i < 20; i++) {
+      final before = e.current;
+      e.reshow();
+      expect(e.current.levelCenti, before.levelCenti);
+      expect(e.current.kind, before.kind);
+      seen.add(e.current.orientation);
+    }
+    expect(seen.length, greaterThan(4));
+    expect(e.trials, isEmpty);
+  });
+
   test('responder tras terminar: error', () {
     final e = runLines(100, {100: 0});
     expect(() => e.current, throwsStateError);
