@@ -55,9 +55,13 @@ void main() {
   test('Snellen con los valores normalizados', () {
     const expected = [20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200];
     for (final (t, x) in expected.indexed) {
-      expect(snellen(t), '20/$x');
+      expect(snellen(t * 10), '20/$x');
     }
     expect(snellen(null), 'peor que 20/200');
+    // Entre líneas: 20 × 10^LogMAR, redondeado.
+    expect(snellen(32), '20/42');
+    expect(snellen(12), '20/26');
+    expect(snellen(104), '20/219');
   });
 
   testWidgets('sin hallazgos', (tester) async {
@@ -93,7 +97,7 @@ void main() {
     await pump(
       tester,
       session(
-        tenths: null,
+        centi: null,
         duo: DuochromeAnswer.red,
         dial: 3,
         correct: 13,
@@ -121,7 +125,7 @@ void main() {
   });
 
   testWidgets('tipo no determinado y línea 12–6', (tester) async {
-    await pump(tester, session(tenths: 2, dial: 6, correct: 5));
+    await pump(tester, session(centi: 20, dial: 6, correct: 5));
     has('Tipo no determinado');
     has('línea 12–6');
     has('20/32');
@@ -130,29 +134,29 @@ void main() {
   testWidgets('reducida sin señales: deriva sin inventar causa', (
     tester,
   ) async {
-    await pump(tester, session(tenths: 5, other: 5));
+    await pump(tester, session(centi: 50, other: 50));
     has('Agudeza reducida');
-    has('LogMAR 0,5, peor que 0,3');
+    has('LogMAR 0,50, peor que 0,3');
     hasNot('causa');
   });
 
   testWidgets('0,2–0,3: sin hallazgos con nota y diferencia entre ojos', (
     tester,
   ) async {
-    await pump(tester, session(tenths: 3, other: 3, dial: 2));
+    await pump(tester, session(centi: 30, other: 30, dial: 2));
     has('Agudeza dentro del criterio, cerca del límite');
     has('Sin hallazgos en este tamizaje');
-    has('Nota. Ojo derecho: LogMAR 0,3 está dentro del criterio');
+    has('Nota. Ojo derecho: LogMAR 0,30 está dentro del criterio');
     has('se deriva solo si es peor que 0,3');
     has('Diferencia entre ojos');
-    has('0,0 LogMAR');
+    has('0,00 LogMAR');
     hasNot('conviene repetir');
     hasNot('te recomendamos');
   });
 
   testWidgets('diferencia entre ojos deriva', (tester) async {
-    await pump(tester, session(tenths: 2));
-    has('Diferencia entre ojos de 0,2 LogMAR');
+    await pump(tester, session(centi: 20));
+    has('Diferencia entre ojos de 0,20 LogMAR');
   });
 
   testWidgets('confiabilidad visible', (tester) async {
@@ -183,7 +187,7 @@ void main() {
 
   for (final (name, s) in [
     ('demo', session(calibration: demo)),
-    ('demo con signos', session(calibration: demo, tenths: 5, correct: 3)),
+    ('demo con signos', session(calibration: demo, centi: 50, correct: 3)),
     ('incompleta', session()..color = null),
     ('vacía', SessionResult(code: 'X', date: DateTime(2026))),
   ]) {
@@ -200,7 +204,7 @@ void main() {
 
   SessionResult signs(CalibrationResult c, [ColorType? type]) => session(
     calibration: c,
-    tenths: 5,
+    centi: 50,
     duo: DuochromeAnswer.red,
     correct: 3,
     type: type,
@@ -327,7 +331,7 @@ void main() {
   final cases = {
     'normal': session(),
     'derivar': session(
-      tenths: null,
+      centi: null,
       duo: DuochromeAnswer.green,
       dial: 6,
       correct: 3,

@@ -203,7 +203,7 @@ void main() {
           expect(tester.takeException(), isNull);
           await _line(tester, 3);
         }
-        expect(h.results.single.logMarTenths, 0);
+        expect(h.results.single.logMarCenti, 0);
         expect(h.results.single.eye, Eye.right);
         expect(h.results.single.faceLost, isFalse);
         expect(h.results.single.distancePauses, 0);
@@ -231,15 +231,15 @@ void main() {
       await tester.tap(find.text('No la distingo'));
       await tester.pump(AcuityScreen.gap);
     }
-    expect(h.results.single.logMarTenths, isNull);
+    expect(h.results.single.logMarCenti, isNull);
   });
 
-  testWidgets('solo la primera línea: resultado 10', (tester) async {
+  testWidgets('solo la primera línea: resultado 1,00', (tester) async {
     final h = await _pump(tester);
     await _toTest(tester);
     await _line(tester, 3);
     await _line(tester, 2);
-    expect(h.results.single.logMarTenths, 10);
+    expect(h.results.single.logMarCenti, 100);
   });
 
   testWidgets('la práctica repite si falla y no puntúa', (tester) async {
@@ -308,7 +308,7 @@ void main() {
       await _line(tester, 0);
       final r = h.results.single;
       final out = s == DistanceStatus.tooClose || s == DistanceStatus.tooFar;
-      expect(r.logMarTenths, 10);
+      expect(r.logMarCenti, 100);
       expect(r.distancePauses, out ? 1 : 0);
       expect(r.faceLost, !out);
     });

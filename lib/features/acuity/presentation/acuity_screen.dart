@@ -142,7 +142,11 @@ class _AcuityScreenState extends State<AcuityScreen> {
       widget.onDone(
         AcuityResult(
           eye: widget.eye,
-          logMarTenths: _staircase.resultTenths,
+          // Escalera por líneas hasta que T2 la reemplace: décimas × 10.
+          logMarCenti: switch (_staircase.resultTenths) {
+            final t? => t * 10,
+            null => null,
+          },
           faceLost: _faceLost,
           distancePauses: _pauses,
         ),

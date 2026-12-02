@@ -1,14 +1,27 @@
-/// Conversión de una sesión a JSON y de vuelta (Dart puro). Versión 1.
+/// Conversión de una sesión a JSON y de vuelta (Dart puro).
+///
+/// Versión 2: agudeza en centésimas de LogMAR, con intervalo, ensayos y
+/// controles, y etapas obligatorias de la sesión. Lee también la versión 1
+/// (fase 1), cuya agudeza estaba en décimas.
 library;
 
 import '../../../core/models.dart';
 
-const int sessionSchemaVersion = 1;
+const int sessionSchemaVersion = 2;
+
+/// Etapas que exigía la app en la versión 1 del formato.
+const v1RequiredStages = {
+  SessionStage.calibration,
+  SessionStage.acuity,
+  SessionStage.refraction,
+  SessionStage.color,
+};
 
 Map<String, Object?> sessionToJson(SessionResult s) => {
   'v': sessionSchemaVersion,
   'code': s.code,
   'date': s.date.toIso8601String(),
+  'requiredStages': [for (final st in s.requiredStages) st.name],
   if (s.calibration case final c?)
     'calibration': {
       'distanceCm': c.distanceCm,
@@ -19,9 +32,15 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
   'acuity': {
     for (final MapEntry(key: e, value: a) in s.acuity.entries)
       e.name: {
-        'logMarTenths': a.logMarTenths,
+        'logMarCenti': a.logMarCenti,
+        'ciLowCenti': a.ciLowCenti,
+        'ciHighCenti': a.ciHighCenti,
+        'catchFailed': a.catchFailed,
         'faceLost': a.faceLost,
         'distancePauses': a.distancePauses,
+        'screenLimited': a.screenLimited,
+        'durationMs': a.durationMs,
+        'trials': [for (final t in a.trials) trialToJson(t)],
       },
   },
   'refraction': {
@@ -37,12 +56,47 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
     },
 };
 
+Map<String, Object?> trialToJson(Trial t) => {
+  'level': t.level,
+  'stimulus': t.stimulus,
+  'response': t.response,
+  'correct': t.correct,
+  'rtMs': t.rtMs,
+  'choices': t.choices,
+  'practice': t.practice,
+  'control': t.control,
+  'afterPause': t.afterPause,
+};
+
+Trial trialFromJson(Map<Object?, Object?> j) => Trial(
+  level: j['level']! as int,
+  stimulus: j['stimulus']! as String,
+  response: j['response'] as String?,
+  correct: j['correct']! as bool,
+  rtMs: j['rtMs']! as int,
+  choices: j['choices'] as int?,
+  practice: j['practice'] as bool? ?? false,
+  control: j['control'] as bool? ?? false,
+  afterPause: j['afterPause'] as bool? ?? false,
+);
+
 double? _d(Object? v) => (v as num?)?.toDouble();
 
 SessionResult sessionFromJson(Map<String, Object?> j) {
+  final version = j['v'] as int? ?? 1;
+  if (version > sessionSchemaVersion) {
+    throw FormatException('Versión de sesión no soportada: $version');
+  }
+  final v1 = version == 1;
   final s = SessionResult(
     code: j['code']! as String,
     date: DateTime.parse(j['date']! as String),
+    requiredStages: v1
+        ? v1RequiredStages
+        : {
+            for (final name in j['requiredStages']! as List)
+              SessionStage.values.byName(name as String),
+          },
   );
   if (j['calibration'] case final Map<String, Object?> c) {
     s.calibration = CalibrationResult(
@@ -55,12 +109,32 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
   for (final MapEntry(:key, :value) in (j['acuity'] as Map? ?? {}).entries) {
     final eye = Eye.values.byName(key as String);
     final a = value as Map;
-    s.acuity[eye] = AcuityResult(
-      eye: eye,
-      logMarTenths: a['logMarTenths'] as int?,
-      faceLost: a['faceLost'] as bool? ?? false,
-      distancePauses: a['distancePauses'] as int? ?? 0,
-    );
+    s.acuity[eye] = v1
+        // v1: última línea aprobada en décimas; null = peor que 1,0.
+        ? AcuityResult(
+            eye: eye,
+            logMarCenti: switch (a['logMarTenths']) {
+              final int t => t * 10,
+              _ => null,
+            },
+            faceLost: a['faceLost'] as bool? ?? false,
+            distancePauses: a['distancePauses'] as int? ?? 0,
+          )
+        : AcuityResult(
+            eye: eye,
+            logMarCenti: a['logMarCenti'] as int?,
+            ciLowCenti: a['ciLowCenti'] as int?,
+            ciHighCenti: a['ciHighCenti'] as int?,
+            catchFailed: a['catchFailed'] as int? ?? 0,
+            faceLost: a['faceLost'] as bool? ?? false,
+            distancePauses: a['distancePauses'] as int? ?? 0,
+            screenLimited: a['screenLimited'] as bool? ?? false,
+            durationMs: a['durationMs'] as int?,
+            trials: [
+              for (final t in a['trials'] as List? ?? const [])
+                trialFromJson(t as Map),
+            ],
+          );
   }
   for (final MapEntry(:key, :value)
       in (j['refraction'] as Map? ?? {}).entries) {

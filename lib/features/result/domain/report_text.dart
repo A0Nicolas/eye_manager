@@ -2,18 +2,26 @@
 /// puro).
 library;
 
+import 'dart:math' as math;
+
 import '../../../core/models.dart';
 import '../../acuity/domain/acuity.dart' as acuity_domain;
 import '../../interpretation/domain/interpretation.dart';
 
-/// Equivalente Snellen normalizado de una agudeza en décimas.
-String snellen(int? tenths) =>
-    tenths == null ? 'peor que 20/200' : acuity_domain.snellen(tenths);
+/// Equivalente Snellen de una agudeza en centésimas: valores normalizados de
+/// la escala en las líneas enteras (0,0 a 1,0) y 20 × 10^LogMAR en el resto.
+String snellen(int? centi) {
+  if (centi == null) return 'peor que 20/200';
+  if (centi >= 0 && centi <= 100 && centi % 10 == 0) {
+    return acuity_domain.snellen(centi ~/ 10);
+  }
+  return '20/${(20 * math.pow(10, centi / 100)).round()}';
+}
 
 /// LogMAR con coma decimal; null = peor que 1,0.
-String logMar(int? tenths) => tenths == null
+String logMar(int? centi) => centi == null
     ? 'peor que 1,0'
-    : (tenths / 10).toStringAsFixed(1).replaceAll('.', ',');
+    : (centi / 100).toStringAsFixed(2).replaceAll('.', ',');
 
 String lowerFirst(String s) => s[0].toLowerCase() + s.substring(1);
 
@@ -33,12 +41,12 @@ String eyeHeadline(EyeFindings f) => switch (f.acuity) {
 
 /// Motivo de derivación por agudeza, con el valor y el umbral.
 String _reducedReason(EyeFindings f) =>
-    '${f.eye.label}: agudeza de cerca LogMAR ${logMar(f.logMarTenths)}, '
+    '${f.eye.label}: agudeza de cerca LogMAR ${logMar(f.logMarCenti)}, '
     'peor que 0,3';
 
 /// Nota del tramo 0,2–0,3: no deriva según la RACGP, pero se informa.
 String borderlineNote(EyeFindings f) =>
-    '${f.eye.label}: LogMAR ${logMar(f.logMarTenths)} está dentro del criterio '
+    '${f.eye.label}: LogMAR ${logMar(f.logMarCenti)} está dentro del criterio '
     'de tamizaje (se deriva solo si es peor que 0,3), aunque es algo menor que '
     'lo habitual. Si notas molestias o visión borrosa, consulta a un '
     'optómetra.';
@@ -89,7 +97,7 @@ List<String> recommendationReasons(Interpretation i) => [
   for (final e in i.eyes.values)
     if (e.needsReferral) _reducedReason(e),
   if (i.interocularReferral)
-    'Diferencia entre ojos de ${logMar(i.interocularTenths)} LogMAR '
+    'Diferencia entre ojos de ${logMar(i.interocularCenti)} LogMAR '
         '(2 líneas o más)',
   if (i.color case final c? when c.outcome != ColorOutcome.normal)
     'Color: ${lowerFirst(colorHeadline(c))}',

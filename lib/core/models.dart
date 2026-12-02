@@ -1,5 +1,6 @@
-/// Modelos compartidos (Dart puro). Las agudezas se expresan en DÉCIMAS de
-/// LogMAR enteras (1 == 0,1) para no comparar números de coma flotante.
+/// Modelos compartidos (Dart puro). Las agudezas se expresan en CENTÉSIMAS de
+/// LogMAR enteras (2 == 0,02, un optotipo en la puntuación letra a letra)
+/// para no comparar números de coma flotante.
 library;
 
 enum Eye {
@@ -23,18 +24,23 @@ abstract final class Protocol {
   static const double maxLux = 450;
   static const double minBrightness = 0.99;
 
-  /// Agudeza hasta LogMAR 0,1 = normal.
-  static const int normalMaxTenths = 1;
+  /// Agudeza hasta LogMAR 0,10 = normal (en centésimas). Visión normal
+  /// LogMAR 0,0 (EyeWiki, AAO); 0,1 de margen por la resolución de pantalla
+  /// es regla propia del prototipo.
+  static const int normalMaxCenti = 10;
 
-  /// Agudeza peor que LogMAR 0,3 (peor que 6/12) = reducida y se deriva.
-  /// Entre 0,2 y 0,3 no deriva: "sin hallazgos" con una nota. Criterio de
+  /// Agudeza peor que LogMAR 0,30 (peor que 6/12) = reducida y se deriva.
+  /// Entre 0,12 y 0,30 no deriva: "sin hallazgos" con una nota. Criterio de
   /// tamizaje de adultos de la RACGP:
   /// https://www.racgp.org.au/clinical-resources/clinical-guidelines/key-racgp-guidelines/view-all-racgp-guidelines/national-guide/eye-health-and-vision/visual-acuity
-  static const int reducedMinTenths = 4;
+  static const int referralAboveCenti = 30;
 
-  /// Diferencia entre ojos que se deriva. Criterio propio del prototipo: no
-  /// se encontró en una guía para adultos.
-  static const int interocularTenths = 2;
+  /// Diferencia entre ojos que se deriva (2 líneas). Criterio propio del
+  /// prototipo: no se encontró en una guía para adultos.
+  static const int interocularCenti = 20;
+
+  /// Valor que representa "peor que LogMAR 1,0" en diferencias y en el CSV.
+  static const int worseThanChartCenti = 110;
 
   /// Redondea a [decimals] sin cruzar el límite: 45,04 cm no se muestra como
   /// 45,0 junto a "No cumple".
@@ -91,26 +97,84 @@ class CalibrationResult {
   bool get valid => !demo && conditionsMet;
 }
 
+/// Un ensayo de una prueba psicofísica. Permite recalcular la puntuación y
+/// auditar la prueba (docs/contexto/04).
+class Trial {
+  const Trial({
+    required this.level,
+    required this.stimulus,
+    required this.response,
+    required this.correct,
+    required this.rtMs,
+    this.choices,
+    this.practice = false,
+    this.control = false,
+    this.afterPause = false,
+  });
+
+  /// Nivel en las unidades de la prueba (centésimas de LogMAR en agudeza).
+  final int level;
+
+  /// Estímulo mostrado, p. ej. la orientación de la abertura.
+  final String stimulus;
+
+  /// Respuesta dada; null = "No la distingo".
+  final String? response;
+  final bool correct;
+
+  /// Tiempo de respuesta en milisegundos.
+  final int rtMs;
+
+  /// Opciones posibles en el ensayo (4 u 8 en la Landolt C).
+  final int? choices;
+
+  /// De práctica: no puntúa.
+  final bool practice;
+
+  /// De control: no puntúa; un fallo resta confiabilidad.
+  final bool control;
+
+  /// Hubo una pausa por distancia justo antes.
+  final bool afterPause;
+}
+
 class AcuityResult {
   const AcuityResult({
     required this.eye,
-    required this.logMarTenths,
+    required this.logMarCenti,
+    this.ciLowCenti,
+    this.ciHighCenti,
+    this.trials = const [],
+    this.catchFailed = 0,
     this.faceLost = false,
     this.distancePauses = 0,
+    this.screenLimited = false,
+    this.durationMs,
   });
   final Eye eye;
 
-  /// Última línea aprobada, 0..10. null = peor que LogMAR 1,0.
-  final int? logMarTenths;
+  /// LogMAR en centésimas. null = peor que LogMAR 1,0 (no superó la
+  /// práctica o la escalera antigua no aprobó ninguna línea).
+  final int? logMarCenti;
+
+  /// Intervalo de confianza del 95 %; null si no hay ensayos para estimarlo
+  /// (p. ej. sesiones v1).
+  final int? ciLowCenti;
+  final int? ciHighCenti;
+  final List<Trial> trials;
+
+  /// Optotipos de control fallados.
+  final int catchFailed;
   final bool faceLost;
   final int distancePauses;
 
-  /// Peor que lo normal (límite o reducida).
-  bool get reduced =>
-      logMarTenths == null || logMarTenths! > Protocol.normalMaxTenths;
+  /// Completó la última línea de la pantalla: la agudeza real puede ser
+  /// mejor que la medida.
+  final bool screenLimited;
+  final int? durationMs;
 
-  /// En décimas; peor que LogMAR 1,0 cuenta como 1,1.
-  int get worstCaseTenths => logMarTenths ?? 11;
+  /// En centésimas; peor que LogMAR 1,0 cuenta como 1,1.
+  int get worstCaseCenti => logMarCenti ?? Protocol.worseThanChartCenti;
 }
 
 enum DuochromeAnswer { red, green, equal }
@@ -154,10 +218,33 @@ class ColorResult {
       : ColorOutcome.repeat;
 }
 
-/// Todo lo obtenido en una evaluación. Vive en memoria; es lo que guardará el
-/// repositorio de datos del Hito 3.
+/// Etapas que pueden ser obligatorias en una evaluación.
+enum SessionStage { calibration, acuity, refraction, color }
+
+/// Todo lo obtenido en una evaluación. Se guarda en el historial al llegar al
+/// resultado.
 class SessionResult {
-  SessionResult({required this.code, required this.date});
+  SessionResult({
+    required this.code,
+    required this.date,
+    Set<SessionStage>? requiredStages,
+  }) : requiredStages = Set.unmodifiable(
+         requiredStages ?? currentRequiredStages,
+       );
+
+  /// Etapas obligatorias de la versión actual de la app. Cada etapa nueva se
+  /// añade aquí en el commit que la integra al flujo.
+  static const currentRequiredStages = {
+    SessionStage.calibration,
+    SessionStage.acuity,
+    SessionStage.refraction,
+    SessionStage.color,
+  };
+
+  /// Etapas que exigía la app cuando se hizo la sesión: una sesión antigua
+  /// se juzga con sus propias reglas.
+  final Set<SessionStage> requiredStages;
+
   final String code;
   final DateTime date;
   CalibrationResult? calibration;
@@ -165,11 +252,14 @@ class SessionResult {
   final Map<Eye, RefractionResult> refraction = {};
   ColorResult? color;
 
-  bool get complete =>
-      calibration != null &&
-      acuity.length == 2 &&
-      refraction.length == 2 &&
-      color != null;
+  bool has(SessionStage stage) => switch (stage) {
+    SessionStage.calibration => calibration != null,
+    SessionStage.acuity => acuity.length == 2,
+    SessionStage.refraction => refraction.length == 2,
+    SessionStage.color => color != null,
+  };
+
+  bool get complete => requiredStages.every(has);
 
   bool get valid => complete && calibration!.valid;
 }

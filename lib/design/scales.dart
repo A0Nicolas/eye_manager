@@ -3,17 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import '../core/models.dart';
 import 'tokens.dart';
 
-String _decimal(int tenths) => '${tenths ~/ 10},${tenths % 10}';
+String _decimal(int centi) =>
+    (centi / 100).toStringAsFixed(2).replaceAll('.', ',');
 
-/// Escala LogMAR 1,0 → 0,0. [tenths] en décimas; null = peor que 1,0.
+/// Escala LogMAR 1,0 → 0,0 en celdas de una línea (0,1). [centi] en
+/// centésimas; null = peor que 1,0. Un valor entre dos líneas ocupa la celda
+/// de la línea peor, para que 0,32 no se vea en la zona de 0,30.
 class LogMarScale extends StatelessWidget {
   const LogMarScale({
     super.key,
-    required this.tenths,
+    required this.centi,
     this.label,
     this.neutral = false,
   });
-  final int? tenths;
+  final int? centi;
 
   /// Sesión no válida: muestra el valor sin clasificarlo.
   final bool neutral;
@@ -21,39 +24,43 @@ class LogMarScale extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = tenths;
-    final value = t == null ? 'Peor que 1,0' : _decimal(t);
-    const limit = Protocol.normalMaxTenths;
-    final ok = t != null && t <= limit;
+    final c = centi;
+    final value = c == null ? 'Peor que 1,0' : _decimal(c);
+    const limit = Protocol.referralAboveCenti;
+    final ok = c != null && c <= limit;
+    // Línea (en décimas) cuya celda ocupa el valor; 11 = peor que 1,0.
+    final line = c == null || c > 100 ? 11 : (c / 10).ceil().clamp(0, 10);
+    const cut = 11 - limit ~/ 10;
     return _Scale(
       label: label ?? 'LogMAR',
       value: value,
       semantics:
           '${label ?? 'Agudeza'}: LogMAR $value. '
-          '${neutral ? 'Dato no válido.' : '${ok ? 'Dentro' : 'Fuera'} del rango esperado, '
+          '${neutral ? 'Dato no válido.' : '${ok ? 'Dentro' : 'Fuera'} del criterio de tamizaje, '
                     '${_decimal(limit)} o menos.'}',
       // Celda 0 = peor que 1,0; celdas 1..11 = 1,0..0,0.
       painter: _CellPainter(
         count: 12,
-        index: t == null ? 0 : 11 - t.clamp(0, 10),
+        index: 11 - line,
         kindOf: (i) => neutral
             ? StatusKind.neutral
-            : i >= 11 - limit
+            : i >= cut
             ? StatusKind.ok
             : StatusKind.warning,
-        cuts: neutral ? const [] : const [11 - limit],
+        cuts: neutral ? const [] : const [cut],
         ticks: {
           0: '>1',
           1: '1,0',
           6: '0,5',
-          if (!neutral) 10: '0,1',
+          if (!neutral) cut: '0,3',
           11: '0,0',
         },
       ),
       legend: [
         if (!neutral)
-          (StatusKind.warning, 'Reducida: más de ${_decimal(limit)}'),
-        if (!neutral) (StatusKind.ok, 'Esperada: ${_decimal(limit)} o menos'),
+          (StatusKind.warning, 'Conviene revisar: más de ${_decimal(limit)}'),
+        if (!neutral)
+          (StatusKind.ok, 'Dentro del criterio: ${_decimal(limit)} o menos'),
       ],
     );
   }

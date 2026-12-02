@@ -1,17 +1,20 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:eye_manager/core/models.dart';
 import 'package:eye_manager/features/history/data/report_pdf.dart';
 import 'package:eye_manager/features/history/data/session_codec.dart';
 import 'package:eye_manager/features/history/data/session_csv.dart';
 import 'package:eye_manager/features/history/data/session_repository.dart';
+import 'package:eye_manager/features/interpretation/domain/interpretation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../interpretation/session_fixture.dart';
 
 SessionResult full() => session(
-  tenths: 3,
+  centi: 30,
   dial: 2,
   duo: DuochromeAnswer.red,
   correct: 12,
@@ -33,7 +36,7 @@ void main() {
             .cast<String, Object?>(),
       );
       expectSame(back, s);
-      expect(back.acuity[Eye.right]!.logMarTenths, 3);
+      expect(back.acuity[Eye.right]!.logMarCenti, 30);
       expect(back.acuity[Eye.right]!.faceLost, isTrue);
       expect(back.refraction[Eye.right]!.duochrome, DuochromeAnswer.red);
       expect(back.color!.type, ColorType.deutan);
@@ -45,11 +48,154 @@ void main() {
     test('sesión vacía y agudeza peor que 1,0', () {
       final empty = SessionResult(code: 'X', date: DateTime(2026));
       expectSame(sessionFromJson(sessionToJson(empty)), empty);
-      final worst = session(tenths: null);
+      final worst = session(centi: null);
       expect(
-        sessionFromJson(sessionToJson(worst)).acuity[Eye.right]!.logMarTenths,
+        sessionFromJson(sessionToJson(worst)).acuity[Eye.right]!.logMarCenti,
         isNull,
       );
+    });
+
+    test('v2: ensayos, intervalo y etapas obligatorias', () {
+      final s = SessionResult(
+        code: 'EM-2',
+        date: DateTime(2026, 12, 3),
+        requiredStages: {SessionStage.acuity},
+      );
+      s.acuity[Eye.left] = const AcuityResult(
+        eye: Eye.left,
+        logMarCenti: 32,
+        ciLowCenti: 24,
+        ciHighCenti: 40,
+        catchFailed: 1,
+        screenLimited: true,
+        durationMs: 70500,
+        trials: [
+          Trial(
+            level: 40,
+            stimulus: 'upRight',
+            response: null,
+            correct: false,
+            rtMs: 1200,
+            choices: 8,
+            control: true,
+            afterPause: true,
+          ),
+          Trial(
+            level: 100,
+            stimulus: 'up',
+            response: 'up',
+            correct: true,
+            rtMs: 640,
+            practice: true,
+          ),
+        ],
+      );
+      final json = sessionToJson(s);
+      expect(json['v'], 2);
+      final back = sessionFromJson(
+        (jsonDecode(jsonEncode(json)) as Map).cast<String, Object?>(),
+      );
+      expectSame(back, s);
+      final a = back.acuity[Eye.left]!;
+      expect((a.logMarCenti, a.ciLowCenti, a.ciHighCenti), (32, 24, 40));
+      expect(a.trials.first.response, isNull);
+      expect(a.trials.first.control, isTrue);
+      expect(a.trials.last.practice, isTrue);
+      expect(back.requiredStages, {SessionStage.acuity});
+    });
+
+    test('una versión futura no se lee a medias', () {
+      expect(
+        () => sessionFromJson({'v': 3, 'code': 'X', 'date': '2026-12-01'}),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('migración v1', () {
+    // Tal como lo escribía el codec v1 del parche de fase 1.
+    const v1Json =
+        '{"v":1,"code":"EM-V1","date":"2026-12-02T10:00:00.000",'
+        '"calibration":{"distanceCm":40.2,"lux":300.0,"brightness":1.0,'
+        '"demo":false},'
+        '"acuity":{"right":{"logMarTenths":3,"faceLost":true,'
+        '"distancePauses":2},'
+        '"left":{"logMarTenths":null,"faceLost":false,"distancePauses":0}},'
+        '"refraction":{"right":{"dialClockHour":2,"duochrome":"red"},'
+        '"left":{"dialClockHour":null,"duochrome":"equal"}},'
+        '"color":{"correct":18,"total":21,"timeouts":1,"type":null}}';
+
+    void expectV1(SessionResult s) {
+      expect(s.code, 'EM-V1');
+      final r = s.acuity[Eye.right]!, l = s.acuity[Eye.left]!;
+      // Décimas × 10; null (peor que 1,0) se conserva.
+      expect(r.logMarCenti, 30);
+      expect(l.logMarCenti, isNull);
+      expect(l.worstCaseCenti, 110);
+      expect(r.ciLowCenti, isNull);
+      expect(r.trials, isEmpty);
+      expect(r.faceLost, isTrue);
+      expect(r.distancePauses, 2);
+      expect(s.requiredStages, v1RequiredStages);
+      expect(s.valid, isTrue);
+      final i = interpret(s);
+      expect(i.eyes[Eye.right]!.acuity, AcuityStatus.borderline);
+      expect(i.eyes[Eye.left]!.acuity, AcuityStatus.reduced);
+      expect(i.recommendation, Recommendation.refer);
+      final row = Map.fromIterables(csvHeader, sessionRow(s));
+      expect(row['od_logmar'], '0.30');
+      expect(row['oi_logmar'], '1.10');
+    }
+
+    test('desde JSON', () {
+      expectV1(
+        sessionFromJson((jsonDecode(v1Json) as Map).cast<String, Object?>()),
+      );
+    });
+
+    test('desde una base SQLite de la fase 1', () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('eye_manager_v1');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = p.join(dir.path, 'eye_manager.db');
+      // Esquema y fila exactamente como los dejaba la fase 1.
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) => db.execute('''
+            CREATE TABLE sessions (
+              code TEXT PRIMARY KEY,
+              date TEXT NOT NULL,
+              valid INTEGER NOT NULL,
+              recommendation TEXT NOT NULL,
+              json TEXT NOT NULL
+            )'''),
+        ),
+      );
+      await old.insert('sessions', {
+        'code': 'EM-V1',
+        'date': '2026-12-02T10:00:00.000',
+        'valid': 1,
+        'recommendation': 'refer',
+        'json': v1Json,
+      });
+      await old.close();
+
+      final repo = SqliteSessionRepository(
+        factory: databaseFactoryFfi,
+        path: path,
+      );
+      addTearDown(repo.close);
+      final all = await repo.all();
+      expect(all, hasLength(1));
+      expectV1(all.single);
+
+      // Al volver a guardarla se escribe en v2 y no cambia.
+      await repo.save(all.single);
+      final again = (await repo.all()).single;
+      expectV1(again);
+      expect(again.acuity[Eye.right]!.logMarCenti, 30);
     });
   });
 
@@ -70,22 +216,22 @@ void main() {
       expect(row['valida'], '1');
       expect(row['recomendacion'], 'derivar');
       expect(row['confiabilidad'], 'medium');
-      expect(row['od_logmar'], '0.3');
+      expect(row['od_logmar'], '0.30');
       expect(row['od_estado'], 'borderline');
       expect(row['od_senales_orientativas'], 'duochromeRed|dialLine');
-      expect(row['oi_logmar'], '0.0');
-      expect(row['diferencia_interocular_logmar'], '0.3');
+      expect(row['oi_logmar'], '0.00');
+      expect(row['diferencia_interocular_logmar'], '0.30');
       expect(row['color_aciertos'], '12');
       expect(row['color_tipo'], 'deutan');
       expect(row['clinico_od_esfera'], '');
     });
 
-    test('peor que 1,0 se exporta como 1.1', () {
+    test('peor que 1,0 se exporta como 1.10', () {
       final row = Map.fromIterables(
         csvHeader,
-        sessionRow(session(tenths: null)),
+        sessionRow(session(centi: null)),
       );
-      expect(row['od_logmar'], '1.1');
+      expect(row['od_logmar'], '1.10');
       expect(row['od_snellen'], 'peor que 20/200');
     });
 

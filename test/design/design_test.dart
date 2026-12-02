@@ -74,7 +74,7 @@ Map<String, Widget> _components() => {
       headline: _long,
       detail: _long,
       statusLabel: _long,
-      child: const LogMarScale(tenths: 3),
+      child: const LogMarScale(centi: 30),
     ),
     'NoticeBanner $k': NoticeBanner(message: _long, kind: k),
   },
@@ -112,8 +112,8 @@ Map<String, Widget> _components() => {
       onTap: _noop,
       leading: const Icon(Icons.circle),
     ),
-  for (final t in [null, 0, 1, 2, 10])
-    'LogMarScale $t': LogMarScale(tenths: t, label: _long),
+  for (final c in [null, 0, 10, 30, 32, 100, 104])
+    'LogMarScale $c': LogMarScale(centi: c, label: _long),
   for (final s in [0, 13, 14, 16, 17, 21])
     'ScoreScale $s': ScoreScale(score: s, total: 21),
 };
@@ -354,12 +354,14 @@ void main() {
 
   testWidgets('escalas: umbrales y valor peor que 1,0', (t) async {
     final h = t.ensureSemantics();
-    for (final (tenths, text) in [
-      (1, 'LogMAR 0,1. Dentro'),
-      (2, 'LogMAR 0,2. Fuera'),
+    for (final (centi, text) in [
+      (10, 'LogMAR 0,10. Dentro'),
+      (30, 'LogMAR 0,30. Dentro'),
+      (32, 'LogMAR 0,32. Fuera'),
+      (104, 'LogMAR 1,04. Fuera'),
       (null, 'LogMAR Peor que 1,0. Fuera'),
     ]) {
-      await _pump(t, _page(LogMarScale(tenths: tenths)));
+      await _pump(t, _page(LogMarScale(centi: centi)));
       expect(find.bySemanticsLabel(RegExp(text)), findsOneWidget);
     }
     for (final (score, text) in [

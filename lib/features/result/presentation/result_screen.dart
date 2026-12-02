@@ -126,7 +126,7 @@ class _ResultScreenState extends State<ResultScreen> {
             _EyeCard(i.eyes[e]!, s.acuity[e], s.refraction[e], i),
             const SizedBox(height: AppSpacing.md),
           ],
-          if (i.interocularTenths case final d?) _InterocularCard(d, i),
+          if (i.interocularCenti case final d?) _InterocularCard(d, i),
           const _Section('Visión del color'),
           _ColorCard(s.color, i),
           const _Section('Condiciones de la prueba'),
@@ -282,9 +282,9 @@ class _EyeCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (a != null) ...[
-            LogMarScale(tenths: a.logMarTenths, neutral: !valid),
+            LogMarScale(centi: a.logMarCenti, neutral: !valid),
             const SizedBox(height: AppSpacing.md),
-            _Datum('Equivalente Snellen', snellen(a.logMarTenths)),
+            _Datum('Equivalente Snellen', snellen(a.logMarCenti)),
           ],
           _Datum('Dial astigmático', dialText(r)),
           _Datum('Prueba duocromática', duochromeText(r?.duochrome)),
@@ -468,8 +468,8 @@ class _ReliabilityTile extends StatelessWidget {
 }
 
 class _InterocularCard extends StatelessWidget {
-  const _InterocularCard(this.tenths, this.i);
-  final int tenths;
+  const _InterocularCard(this.centi, this.i);
+  final int centi;
   final Interpretation i;
 
   @override
@@ -483,7 +483,7 @@ class _InterocularCard extends StatelessWidget {
       title: 'Diferencia entre ojos',
       icon: Icons.compare_arrows_rounded,
       kind: kind,
-      headline: '${logMar(tenths)} LogMAR',
+      headline: '${logMar(centi)} LogMAR',
       statusLabel: status,
       detail: 'Se deriva con 0,2 LogMAR o más (dos líneas).',
     );

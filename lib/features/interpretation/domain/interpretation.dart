@@ -57,13 +57,13 @@ class EyeFindings {
     required this.eye,
     required this.acuity,
     this.signs = const {},
-    this.logMarTenths,
+    this.logMarCenti,
   });
   final Eye eye;
   final AcuityStatus acuity;
 
-  /// Agudeza medida en décimas; null = peor que 1,0 o no medida.
-  final int? logMarTenths;
+  /// Agudeza medida en centésimas; null = peor que 1,0 o no medida.
+  final int? logMarCenti;
 
   /// Señales orientativas del dial y la duocromática de este ojo.
   final Set<RefractionSign> signs;
@@ -104,7 +104,7 @@ class Interpretation {
     required this.invalidReasons,
     required this.warnings,
     required this.limitations,
-    this.interocularTenths,
+    this.interocularCenti,
     this.reliability = Reliability.high,
   });
 
@@ -122,11 +122,11 @@ class Interpretation {
   final List<String> warnings;
   final List<String> limitations;
 
-  /// Diferencia de agudeza entre ojos en décimas; null si falta un ojo.
-  final int? interocularTenths;
+  /// Diferencia de agudeza entre ojos en centésimas; null si falta un ojo.
+  final int? interocularCenti;
 
   bool get interocularReferral =>
-      (interocularTenths ?? 0) >= Protocol.interocularTenths;
+      (interocularCenti ?? 0) >= Protocol.interocularCenti;
 
   final Reliability reliability;
 
@@ -161,11 +161,11 @@ Interpretation interpret(SessionResult s) {
   final r = s.acuity[Eye.right], l = s.acuity[Eye.left];
   final interocular = r == null || l == null
       ? null
-      : (r.worstCaseTenths - l.worstCaseTenths).abs();
+      : (r.worstCaseCenti - l.worstCaseCenti).abs();
   final reliability = reliabilityOf(s);
   final refer =
       eyes.values.any((e) => e.needsReferral) ||
-      (interocular ?? 0) >= Protocol.interocularTenths ||
+      (interocular ?? 0) >= Protocol.interocularCenti ||
       color?.outcome == ColorOutcome.redGreenSuspect;
   final repeat =
       invalid.isNotEmpty ||
@@ -181,7 +181,7 @@ Interpretation interpret(SessionResult s) {
         ? Recommendation.repeat
         : Recommendation.noFindings,
     invalidReasons: invalid,
-    interocularTenths: interocular,
+    interocularCenti: interocular,
     reliability: reliability,
     warnings: [
       for (final e in Eye.values) ...[
@@ -221,17 +221,17 @@ EyeFindings _interpretEye(SessionResult s, Eye eye) {
     if (r?.duochrome == DuochromeAnswer.green) RefractionSign.duochromeGreen,
     if (r?.dialClockHour != null) RefractionSign.dialLine,
   };
-  final t = a?.worstCaseTenths;
+  final t = a?.worstCaseCenti;
   return EyeFindings(
     eye: eye,
     acuity: switch (t) {
       null => AcuityStatus.notMeasured,
-      <= Protocol.normalMaxTenths => AcuityStatus.normal,
-      < Protocol.reducedMinTenths => AcuityStatus.borderline,
+      <= Protocol.normalMaxCenti => AcuityStatus.normal,
+      <= Protocol.referralAboveCenti => AcuityStatus.borderline,
       _ => AcuityStatus.reduced,
     },
     signs: signs,
-    logMarTenths: a?.logMarTenths,
+    logMarCenti: a?.logMarCenti,
   );
 }
 

@@ -49,7 +49,7 @@ final csvHeader = List<String>.unmodifiable([
 String _num(double? v, [int decimals = 1]) =>
     v == null ? '' : v.toStringAsFixed(decimals);
 
-String _tenths(int? t) => t == null ? '' : (t / 10).toStringAsFixed(1);
+String _centi(int? c) => c == null ? '' : (c / 100).toStringAsFixed(2);
 
 String _bool(bool b) => b ? '1' : '0';
 
@@ -75,8 +75,8 @@ List<String> sessionRow(SessionResult s) {
     _num(c?.brightness, 2),
     for (final e in [Eye.right, Eye.left]) ...[
       // Peor que 1,0 se exporta como 1.1 para que la columna sea numérica.
-      if (s.acuity[e] case final a?) _tenths(a.worstCaseTenths) else '',
-      if (s.acuity[e] case final a?) snellen(a.logMarTenths) else '',
+      if (s.acuity[e] case final a?) _centi(a.worstCaseCenti) else '',
+      if (s.acuity[e] case final a?) snellen(a.logMarCenti) else '',
       i.eyes[e]!.acuity.name,
       i.eyes[e]!.signs.map((x) => x.name).join('|'),
       '${s.refraction[e]?.dialClockHour ?? ''}',
@@ -84,7 +84,7 @@ List<String> sessionRow(SessionResult s) {
       '${s.acuity[e]?.distancePauses ?? ''}',
       if (s.acuity[e] case final a?) _bool(a.faceLost) else '',
     ],
-    _tenths(i.interocularTenths),
+    _centi(i.interocularCenti),
     '${s.color?.correct ?? ''}',
     '${s.color?.total ?? ''}',
     '${s.color?.timeouts ?? ''}',

@@ -1,14 +1,14 @@
 import 'package:eye_manager/core/models.dart';
 
 /// Sesión completa y normal; los argumentos alteran solo el ojo [eye], salvo
-/// [other], que es la agudeza del otro ojo.
+/// [other], que es la agudeza del otro ojo. Agudezas en centésimas.
 SessionResult session({
   CalibrationResult? calibration = const CalibrationResult(
     distanceCm: 40,
     lux: 300,
     brightness: 1,
   ),
-  int? tenths = 0,
+  int? centi = 0,
   DuochromeAnswer duo = DuochromeAnswer.equal,
   int? dial,
   int correct = 21,
@@ -26,7 +26,7 @@ SessionResult session({
     final on = e == eye;
     s.acuity[e] = AcuityResult(
       eye: e,
-      logMarTenths: on ? tenths : other,
+      logMarCenti: on ? centi : other,
       faceLost: on && faceLost,
       distancePauses: on ? pauses : 0,
     );

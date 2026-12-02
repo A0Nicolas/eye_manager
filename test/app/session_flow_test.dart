@@ -113,12 +113,12 @@ void main() {
   }) async {
     screen<CalibrationScreen>(tester).onDone(calibration);
     await settle(tester);
-    for (final (eye, tenths) in [(Eye.right, 0), (Eye.left, 5)]) {
+    for (final (eye, centi) in [(Eye.right, 0), (Eye.left, 50)]) {
       final s = screen<AcuityScreen>(tester);
       expect(s.eye, eye);
       expect(s.dpi, 260.11);
       expect(s.demo, calibration.demo);
-      s.onDone(AcuityResult(eye: eye, logMarTenths: tenths));
+      s.onDone(AcuityResult(eye: eye, logMarCenti: centi));
       await settle(tester);
     }
     for (final eye in [Eye.right, Eye.left]) {
@@ -177,8 +177,8 @@ void main() {
       ),
     );
     expect(s.valid, isTrue);
-    expect(s.acuity[Eye.right]!.logMarTenths, 0);
-    expect(s.acuity[Eye.left]!.logMarTenths, 5);
+    expect(s.acuity[Eye.right]!.logMarCenti, 0);
+    expect(s.acuity[Eye.left]!.logMarCenti, 50);
     expect(s.refraction[Eye.left]!.duochrome, DuochromeAnswer.red);
     expect(find.text('Resultado no válido'), findsNothing);
     expect(find.textContaining('Agudeza reducida'), findsWidgets);

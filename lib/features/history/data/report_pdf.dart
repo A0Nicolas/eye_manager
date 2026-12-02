@@ -83,12 +83,12 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
             [
               'LogMAR',
               for (final e in Eye.values)
-                s.acuity[e] == null ? '-' : logMar(s.acuity[e]!.logMarTenths),
+                s.acuity[e] == null ? '-' : logMar(s.acuity[e]!.logMarCenti),
             ],
             [
               'Snellen',
               for (final e in Eye.values)
-                s.acuity[e] == null ? '-' : snellen(s.acuity[e]!.logMarTenths),
+                s.acuity[e] == null ? '-' : snellen(s.acuity[e]!.logMarCenti),
             ],
             ['Resultado', for (final e in Eye.values) eyeHeadline(i.eyes[e]!)],
             [
@@ -106,7 +106,7 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
             'pantalla; no cambian la recomendación.',
             style: small,
           ),
-          if (i.interocularTenths case final d?)
+          if (i.interocularCenti case final d?)
             _t(
               'Diferencia entre ojos: ${logMar(d)} LogMAR '
               '(se deriva desde 0,2).',

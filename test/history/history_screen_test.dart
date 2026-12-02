@@ -39,8 +39,8 @@ Future<(MemorySessionRepository, FakeExporter)> pump(
   return (repo, exporter);
 }
 
-SessionResult at(String code, int day, {int? tenths = 0}) {
-  final s = session(tenths: tenths);
+SessionResult at(String code, int day, {int? centi = 0}) {
+  final s = session(centi: centi);
   return SessionResult(code: code, date: DateTime(2026, 12, day))
     ..calibration = s.calibration
     ..acuity.addAll(s.acuity)
@@ -57,7 +57,7 @@ void main() {
   testWidgets('lista, exporta CSV y abre un resultado', (tester) async {
     final (_, exporter) = await pump(tester, [
       at('EM-A', 1),
-      at('EM-B', 2, tenths: 6),
+      at('EM-B', 2, centi: 60),
     ]);
     expect(find.textContaining('EM-A'), findsOneWidget);
     expect(find.textContaining('Derivar'), findsOneWidget);
