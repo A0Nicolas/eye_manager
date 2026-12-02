@@ -27,7 +27,9 @@ abstract final class Protocol {
   static const int normalMaxTenths = 1;
 
   /// Agudeza peor que LogMAR 0,3 (peor que 6/12) = reducida y se deriva.
-  /// Entre 0,2 y 0,3 es límite. Criterio de tamizaje de adultos (RACGP).
+  /// Entre 0,2 y 0,3 no deriva: "sin hallazgos" con una nota. Criterio de
+  /// tamizaje de adultos de la RACGP:
+  /// https://www.racgp.org.au/clinical-resources/clinical-guidelines/key-racgp-guidelines/view-all-racgp-guidelines/national-guide/eye-health-and-vision/visual-acuity
   static const int reducedMinTenths = 4;
 
   /// Diferencia entre ojos que se deriva. Criterio propio del prototipo: no

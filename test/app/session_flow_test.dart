@@ -181,7 +181,8 @@ void main() {
     expect(s.acuity[Eye.left]!.logMarTenths, 5);
     expect(s.refraction[Eye.left]!.duochrome, DuochromeAnswer.red);
     expect(find.text('Resultado no válido'), findsNothing);
-    expect(find.textContaining('Sospecha de miopía'), findsWidgets);
+    expect(find.textContaining('Agudeza reducida'), findsWidgets);
+    expect(find.textContaining('Sospecha de miopía'), findsNothing);
   });
 
   testWidgets('al llegar al resultado se guarda en el historial', (

@@ -1,0 +1,74 @@
+# 06. Plan de tareas para Claude Code
+
+Orden pensado para las fechas del proyecto (Hito 3: 03/12, piloto: 08/12, entrega: 10/12). Cada tarea es un commit o PR pequeño. Al terminar cada una: `flutter analyze` sin avisos, `flutter test` en verde y `git diff --stat` sin cambios en archivos de calibración.
+
+| Tarea | Para | Prioridad |
+| --- | --- | --- |
+| T0 Aplicar parche y alinear reglas | Hito 3 | Alta |
+| T1 Modelo v2 y migración | Piloto | Alta |
+| T2 Motor de agudeza letra a letra | Piloto | Alta |
+| T3 UI de agudeza (8 direcciones, práctica, controles) | Piloto | Alta |
+| T4 Preguntas previas y CVS-Q | Piloto | Alta |
+| T5 Dial y duocromática repetidos y orientativos | Piloto | Media |
+| T6 Reporte v2 (pantalla, PDF, CSV, confiabilidad) | Piloto | Alta |
+| T7 Sensibilidad al contraste | Entrega | Media |
+| T8 D-15 | Entrega | Media |
+| T9 Amsler | Entrega | Baja |
+| T10 Pulido de UX y accesibilidad | Entrega | Alta |
+
+## T0. Aplicar parche y alinear reglas
+
+Aplicar `parche/0001-*.patch` de la carpeta de contexto (fuera del repo). Luego, según `docs/contexto/05`:
+- Derivar por agudeza solo con > 0,3 (ya está: `reducedMinTenths = 4`).
+- Quitar que "límite + signo de dial o duocromática" derive; dial y duocromática no cambian la recomendación.
+- Decidir con Nicolás si el tramo 0,2–0,3 se muestra como "sin hallazgos" con nota (recomendado, RACGP) o "repetir" (regla propia).
+- Ajustar `test/interpretation/interpretation_test.dart` (la matriz ya separa normal, límite y reducida).
+
+**Aceptación**: pruebas en verde; una sesión con LogMAR 0,3 y dial marcado no deriva.
+
+## T1. Modelo v2 y migración
+
+`docs/contexto/04` sección G. Codec `v: 2` que lee v1. **Aceptación**: prueba que guarda una sesión v1 en SQLite, la lee con el código nuevo y conserva la agudeza (×10).
+
+## T2. Motor de agudeza
+
+`docs/contexto/04` sección A, en `features/acuity/domain/`. Todas las pruebas unitarias listadas ahí. **Aceptación**: el ejemplo a mano da 0,30; el respondedor al azar no aprueba; el ideal converge.
+
+## T3. UI de agudeza
+
+Teclado 3 × 3 de 8 direcciones + "No la distingo", práctica, controles, contador "Optotipo n de ~20", `Semantics` en cada botón. Reutilizar `DistanceGuard`. Pruebas de widget en 320 × 568 y 384 × 853 con escala 1,0 y 1,5, sin desbordes (copiar el patrón de `test/acuity/acuity_screen_test.dart`).
+
+## T4. Preguntas previas y CVS-Q
+
+Primero verificar ítems y puntuación en el artículo (ver `docs/contexto/04` F). Etapa nueva antes de la calibración en `SessionFlow` (sin tocar `CalibrationScreen`). Una pregunta por pantalla, avance automático, "Atrás".
+
+## T5. Dial y duocromática
+
+`docs/contexto/04` sección D. Mover sus datos en el resultado a "Datos orientativos".
+
+## T6. Reporte v2
+
+`docs/contexto/05` completo: reglas, confiabilidad con controles, pantalla con "¿Qué significa?" y "Repetir solo esta prueba", PDF y CSV con columnas nuevas. **Aceptación**: prueba que el CSV tiene una columna por cada nombre de `docs/contexto/05` y filas del mismo largo; PDF se genera para sesión vacía, normal y completa.
+
+## T7. Contraste
+
+`docs/contexto/04` sección B. **Aceptación**: tabla de valores de 8 bits por nivel en una prueba; respondedor ideal con umbral 1,2 da 1,20.
+
+## T8. D-15
+
+`docs/contexto/04` sección E2. Generar `d15_caps.dart` con script en `tool/`. **Aceptación**: orden perfecto C-index 1,00; tres casos contra el paquete R `CVD` dentro de tolerancia.
+
+## T9. Amsler
+
+`docs/contexto/04` sección C.
+
+## T10. UX y accesibilidad
+
+Recorrer `docs/contexto/03` como lista de verificación: tiempos por etapa (medirlos en el teléfono), textos, TalkBack, escala de texto, estados con icono + texto, agrupación por ojo con un solo cambio de ojo tapado.
+
+## Protocolo sugerido para el piloto (08/12)
+
+- Cada estudiante hace la app y, el mismo día, el examen de referencia (optómetra o cartilla impresa + Ishihara impreso + D-15 físico si lo hay).
+- Exportar el CSV y llenar las columnas `clinico_*`.
+- Medidas para el informe: sensibilidad y especificidad de "derivar" frente al examen; Bland-Altman de LogMAR app vs. clínico; concordancia de color (kappa).
+- Pedir a 5 estudiantes que repitan la app el mismo día para estimar la variabilidad test-retest.

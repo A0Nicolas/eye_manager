@@ -6,11 +6,11 @@ import 'session_fixture.dart';
 
 void main() {
   group('matriz', () {
-    // Esperados escritos a mano: duocromática → sospecha.
+    // Esperados escritos a mano: duocromática → señal orientativa.
     const duoSigns = {
-      DuochromeAnswer.equal: <Suspicion>{},
-      DuochromeAnswer.red: {Suspicion.myopia},
-      DuochromeAnswer.green: {Suspicion.hyperopia},
+      DuochromeAnswer.equal: <RefractionSign>{},
+      DuochromeAnswer.red: {RefractionSign.duochromeRed},
+      DuochromeAnswer.green: {RefractionSign.duochromeGreen},
     };
     const statuses = {
       0: AcuityStatus.normal,
@@ -32,7 +32,7 @@ void main() {
                 () {
                   final sg = {
                     ...duoSign,
-                    if (dial != null) Suspicion.astigmatism,
+                    if (dial != null) RefractionSign.dialLine,
                   };
                   final i = interpret(
                     session(
@@ -44,39 +44,33 @@ void main() {
                     ),
                   );
                   final f = i.eyes[eye]!;
-                  final worse = status != AcuityStatus.normal;
                   expect(f.acuity, status);
-                  expect(f.suspicions, worse ? sg : isEmpty);
-                  expect(f.causeUndetermined, worse && sg.isEmpty);
-                  expect(f.isolated, !worse && sg.isNotEmpty);
-                  expect(
-                    f.needsReferral,
-                    status == AcuityStatus.reduced ||
-                        (status == AcuityStatus.borderline && sg.isNotEmpty),
-                  );
+                  // Las señales se registran siempre, como dato.
+                  expect(f.signs, sg);
+                  expect(f.needsReferral, status == AcuityStatus.reduced);
+                  expect(f.borderlineNote, status == AcuityStatus.borderline);
                   final diff = ((tenths ?? 11) - other).abs();
                   expect(i.interocularTenths, diff);
                   final otherFindings = i.eyes.values.firstWhere(
                     (e) => e.eye != eye,
                   );
                   final refer =
-                      f.needsReferral ||
+                      status == AcuityStatus.reduced ||
                       otherFindings.needsReferral ||
                       diff >= 2;
-                  final repeat =
-                      sg.isNotEmpty ||
-                      f.borderlineAlone ||
-                      otherFindings.borderlineAlone;
+                  // Nunca hay "repetir": ni el tramo 0,2–0,3 ni el dial o
+                  // la duocromática lo piden.
                   expect(
                     i.recommendation,
-                    refer
-                        ? Recommendation.refer
-                        : repeat
-                        ? Recommendation.repeat
-                        : Recommendation.noFindings,
+                    refer ? Recommendation.refer : Recommendation.noFindings,
                   );
+                  // El dial y la duocromática no cambian la recomendación.
+                  final plain = interpret(
+                    session(eye: eye, tenths: tenths, other: other),
+                  );
+                  expect(i.recommendation, plain.recommendation);
                   expect(i.valid, isTrue);
-                  expect(otherFindings.isolated, isFalse);
+                  expect(otherFindings.signs, isEmpty);
                 },
               );
             }
@@ -111,7 +105,7 @@ void main() {
 
   test('precedencia derivar > repetir', () {
     for (final s in [
-      session(tenths: 2, correct: 15),
+      session(tenths: 4, correct: 15),
       session(dial: 3, correct: 13),
     ]) {
       expect(interpret(s).recommendation, Recommendation.refer);
@@ -160,7 +154,7 @@ void main() {
       expect(i.recommendation, Recommendation.repeat);
       // Los hallazgos se conservan, pero no cambian el titular.
       final refer = interpret(session(calibration: c, tenths: 5));
-      expect(refer.eyes[Eye.right]!.causeUndetermined, isTrue);
+      expect(refer.eyes[Eye.right]!.needsReferral, isTrue);
       expect(refer.headline, 'Resultado no válido');
     });
   }
@@ -200,21 +194,20 @@ void main() {
     });
   }
 
-  test('reducida sin refracción: no se afirma causa no determinada', () {
+  test('reducida sin refracción: deriva sin señales', () {
     final s = session(tenths: 5)..refraction.remove(Eye.right);
     final i = interpret(s);
-    expect(i.eyes[Eye.right]!.causeUndetermined, isFalse);
-    expect(i.eyes[Eye.right]!.suspicions, isEmpty);
+    expect(i.eyes[Eye.right]!.signs, isEmpty);
     expect(i.recommendation, Recommendation.refer);
   });
 
-  test('refracción sin agudeza no genera sospecha', () {
+  test('refracción sin agudeza: señal como dato, sin derivar', () {
     final s = session(dial: 3, duo: DuochromeAnswer.red)
       ..acuity.remove(Eye.right);
     final f = interpret(s).eyes[Eye.right]!;
     expect(f.acuity, AcuityStatus.notMeasured);
-    expect(f.suspicions, isEmpty);
-    expect(f.isolated, isFalse);
+    expect(f.needsReferral, isFalse);
+    expect(f.signs, {RefractionSign.duochromeRed, RefractionSign.dialLine});
   });
 
   test('faceLost y pausas son advertencias, no invalidan', () {
@@ -227,30 +220,65 @@ void main() {
   });
 
   test('limitaciones', () {
-    expect(interpret(session()).limitations, hasLength(7));
+    expect(interpret(session()).limitations, hasLength(8));
+    // Una señal orientativa no añade ni quita limitaciones.
     expect(interpret(session(dial: 2)).limitations, hasLength(8));
     final text = interpret(session()).limitations.join(' ');
     expect(text, contains('la distancia y la luz solo se comprueban al'));
     expect(text, contains('pero no se mide'));
     expect(text, contains('puede favorecer las líneas horizontales'));
+    expect(text, contains('no cambian la recomendación'));
     final noDemo = interpret(
       session(dial: 2, calibration: const CalibrationResult()),
     );
-    expect(noDemo.limitations, hasLength(7));
+    expect(noDemo.limitations, hasLength(8));
     expect(noDemo.showsClassification, isFalse);
   });
 
-  test('límite sin signos en ambos ojos: repetir, sin derivar', () {
-    final i = interpret(session(tenths: 2, other: 2));
-    expect(i.eyes[Eye.right]!.acuity, AcuityStatus.borderline);
-    expect(i.eyes[Eye.right]!.borderlineAlone, isTrue);
-    expect(i.interocularTenths, 0);
-    expect(i.recommendation, Recommendation.repeat);
+  test('0,2–0,3 en ambos ojos: sin hallazgos con nota (RACGP)', () {
+    for (final t in [2, 3]) {
+      final i = interpret(session(tenths: t, other: t));
+      expect(i.eyes[Eye.right]!.acuity, AcuityStatus.borderline);
+      expect(i.eyes[Eye.right]!.borderlineNote, isTrue);
+      expect(i.interocularTenths, 0);
+      expect(i.recommendation, Recommendation.noFindings);
+    }
   });
 
-  test('límite con signo: derivar', () {
-    final i = interpret(session(tenths: 3, other: 3, dial: 2));
-    expect(i.eyes[Eye.right]!.needsReferral, isTrue);
+  test('aceptación T0: 0,3 con dial marcado no deriva', () {
+    for (final duo in DuochromeAnswer.values) {
+      final i = interpret(session(tenths: 3, other: 3, dial: 2, duo: duo));
+      expect(i.eyes[Eye.right]!.needsReferral, isFalse);
+      expect(i.recommendation, Recommendation.noFindings);
+    }
+  });
+
+  test('frontera 0,3 / 0,4', () {
+    expect(
+      interpret(session(tenths: 3, other: 3)).recommendation,
+      Recommendation.noFindings,
+    );
+    expect(
+      interpret(session(tenths: 4, other: 4)).recommendation,
+      Recommendation.refer,
+    );
+  });
+
+  test('agudeza normal con señales: sin hallazgos', () {
+    for (final duo in DuochromeAnswer.values) {
+      for (final dial in [null, 1, 6]) {
+        expect(
+          interpret(session(duo: duo, dial: dial)).recommendation,
+          Recommendation.noFindings,
+        );
+      }
+    }
+  });
+
+  test('0,3 y 0,0: deriva por la diferencia entre ojos, no por agudeza', () {
+    final i = interpret(session(tenths: 3, other: 0));
+    expect(i.eyes.values.any((e) => e.needsReferral), isFalse);
+    expect(i.interocularReferral, isTrue);
     expect(i.recommendation, Recommendation.refer);
   });
 

@@ -70,6 +70,8 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
                 _t(i.headline),
                 for (final r in i.valid ? reasons : const <String>[])
                   _t('- $r'),
+                for (final n in i.valid ? recommendationNotes(i) : const [])
+                  _t('- Nota. $n'),
                 for (final r in i.invalidReasons) _t('- ${r.message}'),
                 _t('Confiabilidad de las respuestas: ${i.reliability.label}'),
               ],
@@ -99,6 +101,11 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
                 duochromeText(s.refraction[e]?.duochrome),
             ],
           ]),
+          _t(
+            'Dial y duocromática: datos orientativos, sin validación en '
+            'pantalla; no cambian la recomendación.',
+            style: small,
+          ),
           if (i.interocularTenths case final d?)
             _t(
               'Diferencia entre ojos: ${logMar(d)} LogMAR '

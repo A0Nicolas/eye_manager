@@ -72,7 +72,7 @@ void main() {
       expect(row['confiabilidad'], 'medium');
       expect(row['od_logmar'], '0.3');
       expect(row['od_estado'], 'borderline');
-      expect(row['od_sospechas'], 'myopia|astigmatism');
+      expect(row['od_senales_orientativas'], 'duochromeRed|dialLine');
       expect(row['oi_logmar'], '0.0');
       expect(row['diferencia_interocular_logmar'], '0.3');
       expect(row['color_aciertos'], '12');

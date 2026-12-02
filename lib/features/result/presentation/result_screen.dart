@@ -214,16 +214,20 @@ class _MainCard extends StatelessWidget {
             ),
           };
     final reasons = recommendationReasons(i);
+    final notes = i.valid ? recommendationNotes(i) : const <String>[];
     return ResultCard(
       title: 'Recomendación',
       kind: kind,
       headline: i.headline,
       statusLabel: status,
       detail: detail,
-      child: i.valid && reasons.isNotEmpty
+      child: i.valid && (reasons.isNotEmpty || notes.isNotEmpty)
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [for (final r in reasons) _Bullet(r)],
+              children: [
+                for (final r in reasons) _Bullet(r),
+                for (final n in notes) _Bullet('Nota. $n'),
+              ],
             )
           : null,
     );
@@ -259,9 +263,10 @@ class _EyeCard extends StatelessWidget {
         ? (StatusKind.neutral, 'Dato no válido')
         : f.needsReferral
         ? (StatusKind.warning, 'Conviene revisarlo')
-        : f.isolated || f.borderlineAlone
-        ? (StatusKind.info, 'Conviene repetir')
+        : f.borderlineNote
+        ? (StatusKind.ok, 'Sin hallazgos')
         : (StatusKind.ok, 'Normal');
+    final signs = valid ? signsText(f) : null;
     return ResultCard(
       title: f.eye.label,
       icon: Icons.visibility_rounded,
@@ -270,11 +275,8 @@ class _EyeCard extends StatelessWidget {
       statusLabel: status,
       detail: !valid
           ? (a == null ? null : _example(interpretation, eyeHeadline(f)))
-          : f.isolated
-          ? 'Una prueba de refracción mostró una señal, pero la agudeza es '
-                'normal.'
-          : f.borderlineAlone
-          ? 'La agudeza está entre LogMAR 0,2 y 0,3, sin otras señales.'
+          : f.borderlineNote
+          ? borderlineNote(f)
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -286,6 +288,7 @@ class _EyeCard extends StatelessWidget {
           ],
           _Datum('Dial astigmático', dialText(r)),
           _Datum('Prueba duocromática', duochromeText(r?.duochrome)),
+          if (signs != null) Text(signs, style: AppText.caption),
         ],
       ),
     );

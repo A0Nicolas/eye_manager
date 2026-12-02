@@ -3,7 +3,8 @@ library;
 
 import '../../../core/models.dart';
 
-/// [borderline]: LogMAR 0,2 a 0,3. [reduced]: peor que 0,3.
+/// [borderline]: LogMAR 0,2 a 0,3, sin hallazgos pero con nota.
+/// [reduced]: peor que 0,3, se deriva.
 enum AcuityStatus { notMeasured, normal, borderline, reduced }
 
 /// Confiabilidad de la sesión según cómo se respondió.
@@ -38,12 +39,15 @@ Reliability reliabilityOf(SessionResult s) => switch (reliabilityPoints(s)) {
   _ => Reliability.low,
 };
 
-enum Suspicion {
-  myopia('miopía'),
-  hyperopia('hipermetropía'),
-  astigmatism('astigmatismo');
+/// Señal del dial o de la duocromática. Es un dato orientativo: no se han
+/// validado en pantalla y nunca cambian la recomendación (docs/contexto/02).
+/// No nombra ninguna condición.
+enum RefractionSign {
+  duochromeRed('en la duocromática se vio más nítido el lado rojo'),
+  duochromeGreen('en la duocromática se vio más nítido el lado verde'),
+  dialLine('en el dial una línea se vio más nítida que las demás');
 
-  const Suspicion(this.label);
+  const RefractionSign(this.label);
   final String label;
 }
 
@@ -52,31 +56,23 @@ class EyeFindings {
   const EyeFindings({
     required this.eye,
     required this.acuity,
-    this.suspicions = const {},
-    this.causeUndetermined = false,
-    this.isolated = false,
+    this.signs = const {},
+    this.logMarTenths,
   });
   final Eye eye;
   final AcuityStatus acuity;
 
-  /// Solo con agudeza límite o reducida. Puede haber más de una.
-  final Set<Suspicion> suspicions;
+  /// Agudeza medida en décimas; null = peor que 1,0 o no medida.
+  final int? logMarTenths;
 
-  /// Agudeza límite o reducida sin signos en dial ni duocromática.
-  final bool causeUndetermined;
+  /// Señales orientativas del dial y la duocromática de este ojo.
+  final Set<RefractionSign> signs;
 
-  /// Signo en dial o duocromática con agudeza normal. Regla propia: el
-  /// documento no define este caso.
-  final bool isolated;
+  /// Solo la agudeza reducida deriva (RACGP: peor que 6/12).
+  bool get needsReferral => acuity == AcuityStatus.reduced;
 
-  /// Reducida, o límite con algún signo de refracción.
-  bool get needsReferral =>
-      acuity == AcuityStatus.reduced ||
-      (acuity == AcuityStatus.borderline && suspicions.isNotEmpty);
-
-  /// Límite sin signos: conviene repetir.
-  bool get borderlineAlone =>
-      acuity == AcuityStatus.borderline && suspicions.isEmpty;
+  /// Entre 0,2 y 0,3: sin hallazgos, pero el reporte añade una nota.
+  bool get borderlineNote => acuity == AcuityStatus.borderline;
 }
 
 class ColorFindings {
@@ -174,7 +170,6 @@ Interpretation interpret(SessionResult s) {
   final repeat =
       invalid.isNotEmpty ||
       reliability == Reliability.low ||
-      eyes.values.any((e) => e.isolated || e.borderlineAlone) ||
       color?.outcome == ColorOutcome.repeat;
 
   return Interpretation(
@@ -212,10 +207,8 @@ Interpretation interpret(SessionResult s) {
       'El brillo se solicita al máximo, pero no se mide.',
       'El suavizado de la pantalla puede favorecer las líneas horizontales y '
           'verticales del dial.',
-      // Mencionarlo delata la clasificación en una sesión no válida sin demo.
-      if ((invalid.isEmpty || invalid.contains(InvalidReason.demo)) &&
-          eyes.values.any((e) => e.isolated))
-        'Repetir ante un hallazgo aislado es una regla de este prototipo.',
+      'El dial y la duocromática no están validados en pantalla: son datos '
+          'orientativos y no cambian la recomendación.',
     ],
   );
 }
@@ -224,28 +217,21 @@ EyeFindings _interpretEye(SessionResult s, Eye eye) {
   final a = s.acuity[eye];
   final r = s.refraction[eye];
   final signs = {
-    if (r?.duochrome == DuochromeAnswer.red) Suspicion.myopia,
-    if (r?.duochrome == DuochromeAnswer.green) Suspicion.hyperopia,
-    if (r?.dialClockHour != null) Suspicion.astigmatism,
+    if (r?.duochrome == DuochromeAnswer.red) RefractionSign.duochromeRed,
+    if (r?.duochrome == DuochromeAnswer.green) RefractionSign.duochromeGreen,
+    if (r?.dialClockHour != null) RefractionSign.dialLine,
   };
-  if (a == null) {
-    return EyeFindings(eye: eye, acuity: AcuityStatus.notMeasured);
-  }
-  if (!a.reduced) {
-    return EyeFindings(
-      eye: eye,
-      acuity: AcuityStatus.normal,
-      isolated: signs.isNotEmpty,
-    );
-  }
-  final t = a.logMarTenths;
+  final t = a?.worstCaseTenths;
   return EyeFindings(
     eye: eye,
-    acuity: t != null && t < Protocol.reducedMinTenths
-        ? AcuityStatus.borderline
-        : AcuityStatus.reduced,
-    suspicions: signs,
-    causeUndetermined: r != null && signs.isEmpty,
+    acuity: switch (t) {
+      null => AcuityStatus.notMeasured,
+      <= Protocol.normalMaxTenths => AcuityStatus.normal,
+      < Protocol.reducedMinTenths => AcuityStatus.borderline,
+      _ => AcuityStatus.reduced,
+    },
+    signs: signs,
+    logMarTenths: a?.logMarTenths,
   );
 }
 

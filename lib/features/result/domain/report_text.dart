@@ -23,23 +23,31 @@ String formatDate(DateTime d) =>
     '${_two(d.day)}/${_two(d.month)}/${d.year} ${_two(d.hour)}:'
     '${_two(d.minute)}';
 
-String eyeHeadline(EyeFindings f) {
-  if (f.suspicions.isNotEmpty) {
-    return 'Sospecha de ${f.suspicions.map((s) => s.label).join(' y ')}';
-  }
-  if (f.causeUndetermined) {
-    return f.acuity == AcuityStatus.borderline
-        ? 'Agudeza en el límite, causa no determinada'
-        : 'Agudeza reducida, causa no determinada';
-  }
-  if (f.isolated) return 'Hallazgo aislado con agudeza normal';
-  return switch (f.acuity) {
-    AcuityStatus.notMeasured => 'Agudeza no medida',
-    AcuityStatus.normal => 'Agudeza normal',
-    AcuityStatus.borderline => 'Agudeza en el límite',
-    AcuityStatus.reduced => 'Agudeza reducida',
-  };
-}
+/// Solo depende de la agudeza: el dial y la duocromática son orientativos.
+String eyeHeadline(EyeFindings f) => switch (f.acuity) {
+  AcuityStatus.notMeasured => 'Agudeza no medida',
+  AcuityStatus.normal => 'Agudeza normal',
+  AcuityStatus.borderline => 'Agudeza dentro del criterio, cerca del límite',
+  AcuityStatus.reduced => 'Agudeza reducida',
+};
+
+/// Motivo de derivación por agudeza, con el valor y el umbral.
+String _reducedReason(EyeFindings f) =>
+    '${f.eye.label}: agudeza de cerca LogMAR ${logMar(f.logMarTenths)}, '
+    'peor que 0,3';
+
+/// Nota del tramo 0,2–0,3: no deriva según la RACGP, pero se informa.
+String borderlineNote(EyeFindings f) =>
+    '${f.eye.label}: LogMAR ${logMar(f.logMarTenths)} está dentro del criterio '
+    'de tamizaje (se deriva solo si es peor que 0,3), aunque es algo menor que '
+    'lo habitual. Si notas molestias o visión borrosa, consulta a un '
+    'optómetra.';
+
+/// Señales orientativas del dial y la duocromática de un ojo, o null.
+String? signsText(EyeFindings f) => f.signs.isEmpty
+    ? null
+    : 'Dato orientativo: ${f.signs.map((s) => s.label).join('; ')}. No cambia '
+          'la recomendación.';
 
 String colorHeadline(ColorFindings c) => switch (c.outcome) {
   ColorOutcome.normal => 'Visión del color normal',
@@ -79,8 +87,7 @@ String recommendationLabel(Interpretation i) => !i.valid
 /// Motivos de la recomendación, uno por línea.
 List<String> recommendationReasons(Interpretation i) => [
   for (final e in i.eyes.values)
-    if (e.needsReferral || e.isolated || e.borderlineAlone)
-      '${e.eye.label}: ${lowerFirst(eyeHeadline(e))}',
+    if (e.needsReferral) _reducedReason(e),
   if (i.interocularReferral)
     'Diferencia entre ojos de ${logMar(i.interocularTenths)} LogMAR '
         '(2 líneas o más)',
@@ -88,4 +95,10 @@ List<String> recommendationReasons(Interpretation i) => [
     'Color: ${lowerFirst(colorHeadline(c))}',
   if (i.reliability == Reliability.low)
     'Confiabilidad baja: conviene repetir la evaluación',
+];
+
+/// Notas que acompañan a la recomendación sin cambiarla.
+List<String> recommendationNotes(Interpretation i) => [
+  for (final e in i.eyes.values)
+    if (e.borderlineNote) borderlineNote(e),
 ];

@@ -89,7 +89,7 @@ void main() {
     expect(find.byType(ScoreScale), findsOneWidget);
   });
 
-  testWidgets('derivación con sospechas', (tester) async {
+  testWidgets('derivación: motivos con valor y umbral', (tester) async {
     await pump(
       tester,
       session(
@@ -103,7 +103,10 @@ void main() {
     for (final t in [
       'Te recomendamos una revisión visual',
       'Derivar',
-      'Sospecha de miopía y astigmatismo',
+      'Ojo derecho: agudeza de cerca LogMAR peor que 1,0, peor que 0,3',
+      'Agudeza reducida',
+      'Dato orientativo',
+      'No cambia la recomendación',
       'línea 3–9',
       'Más nítido en rojo',
       'peor que 20/200',
@@ -113,6 +116,8 @@ void main() {
       has(t);
     }
     hasNot('sin hallazgos');
+    hasNot('sospecha de miopía');
+    hasNot('astigmatismo');
   });
 
   testWidgets('tipo no determinado y línea 12–6', (tester) async {
@@ -122,19 +127,27 @@ void main() {
     has('20/32');
   });
 
-  testWidgets('causa no determinada', (tester) async {
-    await pump(tester, session(tenths: 5, other: 5));
-    has('Agudeza reducida, causa no determinada');
-  });
-
-  testWidgets('límite sin signos: repetir y diferencia entre ojos', (
+  testWidgets('reducida sin señales: deriva sin inventar causa', (
     tester,
   ) async {
-    await pump(tester, session(tenths: 2, other: 2));
-    has('Agudeza en el límite');
-    has('Conviene repetir la evaluación');
+    await pump(tester, session(tenths: 5, other: 5));
+    has('Agudeza reducida');
+    has('LogMAR 0,5, peor que 0,3');
+    hasNot('causa');
+  });
+
+  testWidgets('0,2–0,3: sin hallazgos con nota y diferencia entre ojos', (
+    tester,
+  ) async {
+    await pump(tester, session(tenths: 3, other: 3, dial: 2));
+    has('Agudeza dentro del criterio, cerca del límite');
+    has('Sin hallazgos en este tamizaje');
+    has('Nota. Ojo derecho: LogMAR 0,3 está dentro del criterio');
+    has('se deriva solo si es peor que 0,3');
     has('Diferencia entre ojos');
     has('0,0 LogMAR');
+    hasNot('conviene repetir');
+    hasNot('te recomendamos');
   });
 
   testWidgets('diferencia entre ojos deriva', (tester) async {
@@ -148,11 +161,15 @@ void main() {
     has('Alta');
   });
 
-  testWidgets('hallazgo aislado: repetir', (tester) async {
+  testWidgets('señal orientativa con agudeza normal: sin hallazgos', (
+    tester,
+  ) async {
     await pump(tester, session(duo: DuochromeAnswer.green));
-    has('Conviene repetir la evaluación');
-    has('Hallazgo aislado con agudeza normal');
-    hasNot('sospecha de hipermetropía');
+    has('Sin hallazgos en este tamizaje');
+    has('Dato orientativo: en la duocromática se vio más nítido el lado verde');
+    hasNot('conviene repetir');
+    hasNot('aislado');
+    hasNot('hipermetropía');
   });
 
   testWidgets('faceLost se advierte', (tester) async {
@@ -192,8 +209,8 @@ void main() {
 
   // En una sesión no válida ningún texto empieza por una clasificación.
   final classified = RegExp(
-    r'^(Agudeza (normal|reducida)|Sospecha|Hallazgo|Visión del color normal|'
-    r'Conviene repetir)',
+    r'^(Agudeza (normal|reducida|dentro)|Sospecha|Hallazgo|Dato orientativo|'
+    r'Visión del color normal|Conviene repetir|Nota)',
   );
 
   for (final (type, label) in [
@@ -205,7 +222,7 @@ void main() {
       await pump(tester, signs(demo, type));
       expect(find.text('Medición informativa, no válida'), findsNWidgets(3));
       for (final t in [
-        'Ejemplo del clasificador: sospecha de miopía.',
+        'Ejemplo del clasificador: agudeza reducida.',
         'Ejemplo del clasificador: agudeza normal.',
         'Ejemplo del clasificador: sospecha de dificultad rojo-verde; $label.',
       ]) {
@@ -232,6 +249,7 @@ void main() {
         'agudeza normal',
         'agudeza reducida',
         'causa no determinada',
+        'dato orientativo',
         'color normal',
         'conviene repetir',
         'protán',
