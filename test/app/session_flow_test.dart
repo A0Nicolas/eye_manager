@@ -14,9 +14,12 @@ import 'package:eye_manager/features/color_vision/presentation/color_test_screen
 import 'package:eye_manager/features/refraction/domain/refraction.dart';
 import 'package:eye_manager/features/refraction/presentation/refraction_screen.dart';
 import 'package:eye_manager/features/history/data/session_repository.dart';
+import 'package:eye_manager/features/questionnaire/presentation/questionnaire_screen.dart';
 import 'package:eye_manager/features/result/presentation/result_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../interpretation/session_fixture.dart' show questionnaire;
 
 class FakeDevice extends DeviceService {
   FakeDevice({this.dpi = 260.11});
@@ -109,10 +112,19 @@ void main() {
   T screen<T extends Widget>(WidgetTester tester) =>
       tester.widget<T>(find.byType(T));
 
+  /// Primero el cuestionario, sin cámara; luego la calibración.
+  Future<void> answerQuestionnaire(WidgetTester tester) async {
+    expect(find.byType(CalibrationScreen), findsNothing);
+    screen<QuestionnaireScreen>(tester).onDone(questionnaire(often: 4));
+    await settle(tester);
+    expect(find.byType(CalibrationScreen), findsOneWidget);
+  }
+
   Future<SessionResult> runTo(
     WidgetTester tester, {
     required CalibrationResult calibration,
   }) async {
+    await answerQuestionnaire(tester);
     screen<CalibrationScreen>(tester).onDone(calibration);
     await settle(tester);
     // Un solo cambio de ojo: agudeza y refracción del derecho, luego del
@@ -185,6 +197,9 @@ void main() {
     expect(s.acuity[Eye.right]!.logMarCenti, 0);
     expect(s.acuity[Eye.left]!.logMarCenti, 50);
     expect(s.refraction[Eye.left]!.duochrome, DuochromeAnswer.red);
+    expect(s.questionnaire!.score, 8);
+    expect(s.questionnaire!.positive, isTrue);
+    expect(find.text('Molestias frecuentes al usar pantallas'), findsOneWidget);
     expect(find.text('Resultado no válido'), findsNothing);
     expect(find.textContaining('Agudeza reducida'), findsWidgets);
     expect(find.textContaining('Sospecha de miopía'), findsNothing);
@@ -194,6 +209,7 @@ void main() {
     tester,
   ) async {
     await pumpFlow(tester);
+    await answerQuestionnaire(tester);
     screen<CalibrationScreen>(
       tester,
     ).onDone(const CalibrationResult(distanceCm: 40, lux: 300, brightness: 1));

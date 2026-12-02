@@ -129,6 +129,8 @@ class _ResultScreenState extends State<ResultScreen> {
           if (i.interocularCenti case final d?) _InterocularCard(d, i),
           const _Section('Visión del color'),
           _ColorCard(s.color, i),
+          const _Section('Síntomas al usar pantallas'),
+          _SymptomsCard(s.questionnaire),
           const _Section('Condiciones de la prueba'),
           ..._conditions(s.calibration),
           const _Section('Limitaciones'),
@@ -298,6 +300,40 @@ class _EyeCard extends StatelessWidget {
           if (signs != null) Text(signs, style: AppText.caption),
         ],
       ),
+    );
+  }
+}
+
+class _SymptomsCard extends StatelessWidget {
+  const _SymptomsCard(this.q);
+  final QuestionnaireResult? q;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = this.q;
+    if (q == null) {
+      return const ResultCard(
+        title: 'Cuestionario CVS-Q',
+        icon: Icons.chat_bubble_outline_rounded,
+        kind: StatusKind.neutral,
+        headline: 'No realizado',
+        statusLabel: 'Sin dato',
+      );
+    }
+    return ResultCard(
+      title: 'Cuestionario CVS-Q',
+      icon: Icons.chat_bubble_outline_rounded,
+      // Solo da consejos: nunca cambia la recomendación.
+      kind: q.positive ? StatusKind.info : StatusKind.ok,
+      headline: cvsqHeadline(q),
+      statusLabel: q.positive ? 'Consejos' : 'Sin molestias frecuentes',
+      detail: cvsqScoreText(q),
+      child: q.positive
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final a in cvsqAdvice) _Bullet(a)],
+            )
+          : null,
     );
   }
 }

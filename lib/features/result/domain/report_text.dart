@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import '../../../core/models.dart';
 import '../../acuity/domain/acuity.dart' as acuity_domain;
+import '../../questionnaire/domain/cvsq.dart';
 import '../../refraction/domain/refraction.dart';
 import '../../interpretation/domain/interpretation.dart';
 
@@ -139,4 +140,26 @@ List<String> recommendationReasons(Interpretation i) => [
 List<String> recommendationNotes(Interpretation i) => [
   for (final e in i.eyes.values)
     if (e.borderlineNote) borderlineNote(e),
+];
+
+/// Síntomas al usar pantallas (CVS-Q). Evita "síndrome": no es un diagnóstico.
+String cvsqHeadline(QuestionnaireResult q) => q.positive
+    ? 'Molestias frecuentes al usar pantallas'
+    : 'Pocas molestias al usar pantallas';
+
+String cvsqScoreText(QuestionnaireResult q) =>
+    'Puntaje ${q.score} de $cvsqMaxScore (desde $cvsqCutoff se consideran '
+    'frecuentes)';
+
+/// Consejos de descanso visual si el puntaje alcanza el corte. La regla
+/// 20-20-20 la difunden asociaciones de optometría (AOA); su evidencia es
+/// limitada (Talens-Estarelles et al. 2023, Cont Lens Anterior Eye,
+/// PMID 35963776).
+const cvsqAdvice = [
+  'Cada 20 minutos frente a la pantalla, mira algo lejano (a unos 6 metros) '
+      'durante 20 segundos.',
+  'Parpadea a menudo y evita el aire directo en los ojos.',
+  'Aleja la pantalla a la distancia de un brazo, un poco por debajo de los '
+      'ojos.',
+  'Si las molestias siguen, coméntalas con un optómetra.',
 ];

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:eye_manager/core/models.dart';
+import 'package:eye_manager/features/questionnaire/domain/cvsq.dart';
 import 'package:eye_manager/features/history/data/report_pdf.dart';
 import 'package:eye_manager/features/history/data/session_codec.dart';
 import 'package:eye_manager/features/history/data/session_csv.dart';
@@ -14,6 +15,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../interpretation/session_fixture.dart';
 
 SessionResult full() => session(
+  symptoms: 3,
   centi: 30,
   dial: 2,
   duo: DuochromeAnswer.red,
@@ -91,7 +93,7 @@ void main() {
         ],
       );
       final json = sessionToJson(s);
-      expect(json['v'], 3);
+      expect(json['v'], 4);
       final back = sessionFromJson(
         (jsonDecode(jsonEncode(json)) as Map).cast<String, Object?>(),
       );
@@ -106,7 +108,7 @@ void main() {
 
     test('una versión futura no se lee a medias', () {
       expect(
-        () => sessionFromJson({'v': 4, 'code': 'X', 'date': '2026-12-01'}),
+        () => sessionFromJson({'v': 5, 'code': 'X', 'date': '2026-12-01'}),
         throwsFormatException,
       );
     });
@@ -156,6 +158,56 @@ void main() {
       expect(row['od_dial_eje'], '');
       expect(row['od_dial_consistencia'], '1');
     }
+
+    test('cuestionario: ida y vuelta y puntaje recalculado', () {
+      final s = full()
+        ..questionnaire = questionnaireResult(
+          ageRange: AgeRange.from25to39,
+          wearsCorrection: false,
+          correctionOn: null,
+          answers: [
+            for (var i = 0; i < 16; i++)
+              switch (i % 3) {
+                0 => (frequency: CvsqFrequency.never, intensity: null),
+                1 => (
+                  frequency: CvsqFrequency.occasionally,
+                  intensity: CvsqIntensity.intense,
+                ),
+                _ => (
+                  frequency: CvsqFrequency.often,
+                  intensity: CvsqIntensity.intense,
+                ),
+              },
+          ],
+        );
+      final json = jsonDecode(jsonEncode(sessionToJson(s))) as Map;
+      // Solo respuestas crudas: el puntaje se recalcula.
+      expect((json['questionnaire'] as Map).containsKey('score'), isFalse);
+      final back = sessionFromJson(json.cast<String, Object?>());
+      expectSame(back, s);
+      final q = back.questionnaire!;
+      // 5 ítems × 1 + 5 ítems × 2 = 15.
+      expect(q.score, 15);
+      expect(q.positive, isTrue);
+      expect(q.ageRange, AgeRange.from25to39);
+      expect(q.correctionOn, isNull);
+      expect(q.answers[1].intensity, CvsqIntensity.intense);
+    });
+
+    test('v3 sin cuestionario sigue completa con sus etapas', () {
+      final s = sessionFromJson({
+        'v': 3,
+        'code': 'EM-V3',
+        'date': '2026-12-04T10:00:00.000',
+        'requiredStages': ['calibration', 'acuity', 'refraction', 'color'],
+      });
+      expect(s.questionnaire, isNull);
+      expect(s.requiredStages, isNot(contains(SessionStage.questionnaire)));
+      expect(s.has(SessionStage.questionnaire), isFalse);
+      final row = Map.fromIterables(csvHeader, sessionRow(s));
+      expect(row['cvsq_puntaje'], '');
+      expect(row['edad_rango'], '');
+    });
 
     test('v2: refracción de una sola respuesta', () {
       final s = sessionFromJson({
@@ -259,6 +311,11 @@ void main() {
       expect(row['color_aciertos'], '12');
       expect(row['color_tipo'], 'deutan');
       expect(row['clinico_od_esfera'], '');
+      expect(row['cvsq_puntaje'], '6');
+      expect(row['cvsq_positivo'], '1');
+      expect(row['edad_rango'], 'from18to24');
+      expect(row['usa_lentes'], '1');
+      expect(row['lentes_puestos'], '1');
     });
 
     test('peor que 1,0 se exporta como 1.10', () {

@@ -120,6 +120,13 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
             if (i.color?.type case final t?) _t(typeLabel(t)),
           ] else
             _t('Prueba no realizada'),
+          section('Síntomas al usar pantallas (CVS-Q)'),
+          if (s.questionnaire case final q?) ...[
+            _t('${cvsqHeadline(q)}. ${cvsqScoreText(q)}.'),
+            if (q.positive)
+              for (final a in cvsqAdvice) _t('- $a', style: small),
+          ] else
+            _t('No realizado'),
           section('Condiciones de la prueba'),
           table([
             ['Distancia', 'Luz ambiental', 'Brillo solicitado'],

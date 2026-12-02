@@ -38,6 +38,11 @@ final csvHeader = List<String>.unmodifiable([
   'color_sin_respuesta',
   'color_resultado',
   'color_tipo',
+  'cvsq_puntaje',
+  'cvsq_positivo',
+  'edad_rango',
+  'usa_lentes',
+  'lentes_puestos',
   for (final e in ['od', 'oi']) ...[
     'clinico_${e}_esfera',
     'clinico_${e}_cilindro',
@@ -94,6 +99,11 @@ List<String> sessionRow(SessionResult s) {
     '${s.color?.timeouts ?? ''}',
     i.color?.outcome.name ?? '',
     i.color?.type?.name ?? '',
+    '${s.questionnaire?.score ?? ''}',
+    if (s.questionnaire case final q?) _bool(q.positive) else '',
+    s.questionnaire?.ageRange.name ?? '',
+    if (s.questionnaire case final q?) _bool(q.wearsCorrection) else '',
+    if (s.questionnaire?.correctionOn case final on?) _bool(on) else '',
   ];
   return [...row, for (var k = row.length; k < csvHeader.length; k++) ''];
 }

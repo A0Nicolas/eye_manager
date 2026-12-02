@@ -13,6 +13,7 @@ import '../features/calibration/presentation/distance_check_view.dart';
 import '../features/color_vision/presentation/color_test_screen.dart';
 import '../features/history/data/exporter.dart';
 import '../features/history/data/session_repository.dart';
+import '../features/questionnaire/presentation/questionnaire_screen.dart';
 import '../features/refraction/presentation/refraction_screen.dart';
 import '../features/result/presentation/result_screen.dart';
 
@@ -25,6 +26,7 @@ String newSessionCode([Random? random]) {
 }
 
 enum _Stage {
+  questionnaire,
   calibration,
   // Un solo cambio de ojo: las dos pruebas del derecho y luego las del
   // izquierdo.
@@ -37,7 +39,8 @@ enum _Stage {
   result,
 }
 
-/// Recorre calibración → agudeza → refracción → color → resultado. Es dueño
+/// Recorre preguntas → calibración → agudeza y refracción de cada ojo →
+/// color → resultado. Es dueño
 /// de la sesión y de la cámara; al salir libera cámara y brillo.
 class SessionFlow extends StatefulWidget {
   const SessionFlow({
@@ -66,7 +69,7 @@ class _SessionFlowState extends State<SessionFlow> {
   late final DistanceMonitor _monitor =
       widget.monitor ?? CameraDistanceMonitor(device: widget.device);
   final _session = SessionResult(code: newSessionCode(), date: DateTime.now());
-  var _stage = _Stage.calibration;
+  var _stage = _Stage.questionnaire;
   double? _dpi;
   bool _failed = false;
   bool _exiting = false;
@@ -208,6 +211,13 @@ class _SessionFlowState extends State<SessionFlow> {
     return KeyedSubtree(
       key: ValueKey(_stage),
       child: switch (_stage) {
+        _Stage.questionnaire => QuestionnaireScreen(
+          onExit: _exit,
+          onDone: (r) {
+            _session.questionnaire = r;
+            _go(_Stage.calibration);
+          },
+        ),
         _Stage.calibration => CalibrationScreen(
           monitor: _monitor,
           device: widget.device,

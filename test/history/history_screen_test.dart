@@ -42,6 +42,7 @@ Future<(MemorySessionRepository, FakeExporter)> pump(
 SessionResult at(String code, int day, {int? centi = 0}) {
   final s = session(centi: centi);
   return SessionResult(code: code, date: DateTime(2026, 12, day))
+    ..questionnaire = s.questionnaire
     ..calibration = s.calibration
     ..acuity.addAll(s.acuity)
     ..refraction.addAll(s.refraction)

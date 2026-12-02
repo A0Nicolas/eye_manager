@@ -215,6 +215,10 @@ Interpretation interpret(SessionResult s) {
           'verticales del dial.',
       'El dial y la duocromática no están validados en pantalla: son datos '
           'orientativos y no cambian la recomendación.',
+      'El cuestionario de síntomas (CVS-Q) se validó en trabajadores que '
+          'usan computadora; aquí se aplica a estudiantes y a cualquier '
+          'pantalla, con una traducción propia de los ítems. No cambia la '
+          'recomendación.',
     ],
   );
 }

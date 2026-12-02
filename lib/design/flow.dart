@@ -8,6 +8,7 @@ import 'tokens.dart';
 
 /// Pasos de la evaluación, en orden.
 enum FlowStep {
+  questionnaire('Preguntas'),
   calibration('Calibración'),
   acuity('Agudeza'),
   refraction('Refracción'),

@@ -1,16 +1,19 @@
 /// Conversión de una sesión a JSON y de vuelta (Dart puro).
 ///
-/// Versión 3: agudeza en centésimas de LogMAR con intervalo, ensayos y
+/// Versión 4: agudeza en centésimas de LogMAR con intervalo, ensayos y
 /// controles; etapas obligatorias; dial y duocromática repetidos (respuestas
-/// crudas, el análisis se recalcula al leer). Lee también:
+/// crudas, el análisis se recalcula al leer); preguntas previas y CVS-Q
+/// (respuestas crudas, el puntaje se recalcula al leer). Lee también:
 /// - v1 (fase 1): agudeza en décimas y refracción con una sola respuesta.
 /// - v2 (T1): como v3, pero refracción con una sola respuesta.
+/// - v3 (T5): sin cuestionario.
 library;
 
 import '../../../core/models.dart';
+import '../../questionnaire/domain/cvsq.dart';
 import '../../refraction/domain/refraction.dart';
 
-const int sessionSchemaVersion = 3;
+const int sessionSchemaVersion = 4;
 
 /// Etapas que exigía la app en la versión 1 del formato.
 const v1RequiredStages = {
@@ -25,6 +28,16 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
   'code': s.code,
   'date': s.date.toIso8601String(),
   'requiredStages': [for (final st in s.requiredStages) st.name],
+  if (s.questionnaire case final q?)
+    'questionnaire': {
+      'ageRange': q.ageRange.name,
+      'wearsCorrection': q.wearsCorrection,
+      'correctionOn': q.correctionOn,
+      'answers': [
+        for (final a in q.answers)
+          {'f': a.frequency.code, 'i': a.intensity?.code},
+      ],
+    },
   if (s.calibration case final c?)
     'calibration': {
       'distanceCm': c.distanceCm,
@@ -104,6 +117,27 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
               SessionStage.values.byName(name as String),
           },
   );
+  if (j['questionnaire'] case final Map<String, Object?> q) {
+    s.questionnaire = questionnaireResult(
+      ageRange: AgeRange.values.byName(q['ageRange']! as String),
+      wearsCorrection: q['wearsCorrection']! as bool,
+      correctionOn: q['correctionOn'] as bool?,
+      answers: [
+        for (final a in q['answers']! as List)
+          (
+            frequency: CvsqFrequency.values.singleWhere(
+              (f) => f.code == (a as Map)['f'],
+            ),
+            intensity: switch ((a as Map)['i']) {
+              final int c => CvsqIntensity.values.singleWhere(
+                (i) => i.code == c,
+              ),
+              _ => null,
+            },
+          ),
+      ],
+    );
+  }
   if (j['calibration'] case final Map<String, Object?> c) {
     s.calibration = CalibrationResult(
       distanceCm: _d(c['distanceCm']),

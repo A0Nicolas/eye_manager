@@ -241,19 +241,45 @@ void main() {
     expect(interpret(session()).warnings, isEmpty);
   });
 
+  test('el CVS-Q nunca cambia la recomendación', () {
+    for (final centi in [0, 30, 40]) {
+      for (final dark in [false, true]) {
+        final cal = dark
+            ? const CalibrationResult(distanceCm: 40, lux: 5, brightness: 1)
+            : const CalibrationResult(distanceCm: 40, lux: 300, brightness: 1);
+        final base = interpret(session(centi: centi, calibration: cal));
+        for (final symptoms in [0, 3, 16]) {
+          final i = interpret(
+            session(centi: centi, calibration: cal, symptoms: symptoms),
+          );
+          expect(i.recommendation, base.recommendation);
+          expect(i.valid, base.valid);
+          expect(i.reliability, base.reliability);
+        }
+      }
+    }
+  });
+
+  test('sin cuestionario: incompleta en sesiones nuevas', () {
+    final s = session()..questionnaire = null;
+    expect(s.complete, isFalse);
+    expect(interpret(s).invalidReasons, contains(InvalidReason.incomplete));
+  });
+
   test('limitaciones', () {
-    expect(interpret(session()).limitations, hasLength(8));
+    expect(interpret(session()).limitations, hasLength(9));
     // Una señal orientativa no añade ni quita limitaciones.
-    expect(interpret(session(dial: 2)).limitations, hasLength(8));
+    expect(interpret(session(dial: 2)).limitations, hasLength(9));
     final text = interpret(session()).limitations.join(' ');
     expect(text, contains('la distancia y la luz solo se comprueban al'));
     expect(text, contains('pero no se mide'));
     expect(text, contains('puede favorecer las líneas horizontales'));
+    expect(text, contains('traducción propia de los ítems'));
     expect(text, contains('no cambian la recomendación'));
     final noDemo = interpret(
       session(dial: 2, calibration: const CalibrationResult()),
     );
-    expect(noDemo.limitations, hasLength(8));
+    expect(noDemo.limitations, hasLength(9));
     expect(noDemo.showsClassification, isFalse);
   });
 

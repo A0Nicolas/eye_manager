@@ -239,8 +239,76 @@ class ColorResult {
       : ColorOutcome.repeat;
 }
 
+// Preguntas previas y CVS-Q (features/questionnaire/domain/cvsq.dart).
+
+/// Frecuencia, con su código del artículo.
+enum CvsqFrequency {
+  never(0, 'Nunca', null),
+  occasionally(1, 'Ocasionalmente', 'Episodios sueltos o una vez por semana'),
+  often(
+    2,
+    'A menudo o siempre',
+    'Dos o tres veces por semana, o casi todos los días',
+  );
+
+  const CvsqFrequency(this.code, this.label, this.hint);
+  final int code;
+  final String label;
+  final String? hint;
+}
+
+/// Intensidad, con su código del artículo. Solo si la frecuencia no es
+/// "Nunca".
+enum CvsqIntensity {
+  moderate(1, 'Moderada'),
+  intense(2, 'Intensa');
+
+  const CvsqIntensity(this.code, this.label);
+  final int code;
+  final String label;
+}
+
+/// Respuesta a un síntoma. [intensity] se ignora si la frecuencia es "Nunca".
+typedef CvsqAnswer = ({CvsqFrequency frequency, CvsqIntensity? intensity});
+
+/// Rango de edad (preguntas previas; no es parte del CVS-Q).
+enum AgeRange {
+  from18to24('18 a 24 años'),
+  from25to39('25 a 39 años'),
+  from40('40 años o más');
+
+  const AgeRange(this.label);
+  final String label;
+}
+
+/// Preguntas previas y CVS-Q.
+class QuestionnaireResult {
+  const QuestionnaireResult({
+    required this.ageRange,
+    required this.wearsCorrection,
+    required this.correctionOn,
+    required this.answers,
+    required this.score,
+    required this.positive,
+  });
+  final AgeRange ageRange;
+
+  /// Usa lentes o lentes de contacto.
+  final bool wearsCorrection;
+
+  /// Los lleva puestos ahora; null si no usa.
+  final bool? correctionOn;
+
+  /// Las 16 respuestas del CVS-Q, en orden.
+  final List<CvsqAnswer> answers;
+
+  /// Puntaje total del CVS-Q y si alcanza el corte.
+  final int score;
+  final bool positive;
+}
+
 /// Etapas que pueden ser obligatorias en una evaluación.
-enum SessionStage { calibration, acuity, refraction, color }
+enum SessionStage { questionnaire, calibration, acuity, refraction, color }
 
 /// Todo lo obtenido en una evaluación. Se guarda en el historial al llegar al
 /// resultado.
@@ -256,6 +324,7 @@ class SessionResult {
   /// Etapas obligatorias de la versión actual de la app. Cada etapa nueva se
   /// añade aquí en el commit que la integra al flujo.
   static const currentRequiredStages = {
+    SessionStage.questionnaire,
     SessionStage.calibration,
     SessionStage.acuity,
     SessionStage.refraction,
@@ -268,12 +337,14 @@ class SessionResult {
 
   final String code;
   final DateTime date;
+  QuestionnaireResult? questionnaire;
   CalibrationResult? calibration;
   final Map<Eye, AcuityResult> acuity = {};
   final Map<Eye, RefractionResult> refraction = {};
   ColorResult? color;
 
   bool has(SessionStage stage) => switch (stage) {
+    SessionStage.questionnaire => questionnaire != null,
     SessionStage.calibration => calibration != null,
     SessionStage.acuity => acuity.length == 2,
     SessionStage.refraction => refraction.length == 2,

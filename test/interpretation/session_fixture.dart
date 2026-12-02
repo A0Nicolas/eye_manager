@@ -1,5 +1,20 @@
 import 'package:eye_manager/core/models.dart';
+import 'package:eye_manager/features/questionnaire/domain/cvsq.dart';
 import 'package:eye_manager/features/refraction/domain/refraction.dart';
+
+/// Cuestionario con [often] síntomas "a menudo" e intensos (2 puntos cada
+/// uno) y el resto "nunca".
+QuestionnaireResult questionnaire({int often = 0}) => questionnaireResult(
+  ageRange: AgeRange.from18to24,
+  wearsCorrection: true,
+  correctionOn: true,
+  answers: [
+    for (var i = 0; i < cvsqItems.length; i++)
+      i < often
+          ? (frequency: CvsqFrequency.often, intensity: CvsqIntensity.intense)
+          : (frequency: CvsqFrequency.never, intensity: null),
+  ],
+);
 
 /// Sesión completa y normal; los argumentos alteran solo el ojo [eye], salvo
 /// [other], que es la agudeza del otro ojo. Agudezas en centésimas. [dial]
@@ -21,8 +36,10 @@ SessionResult session({
   int pauses = 0,
   int? other = 0,
   int timeouts = 0,
+  int symptoms = 0,
 }) {
   final s = SessionResult(code: 'EM-1', date: DateTime(2026, 11, 30, 9, 5))
+    ..questionnaire = questionnaire(often: symptoms)
     ..calibration = calibration
     ..color = ColorResult(correct: correct, type: type, timeouts: timeouts);
   for (final e in Eye.values) {
