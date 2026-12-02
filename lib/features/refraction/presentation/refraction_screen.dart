@@ -12,7 +12,8 @@ import 'stimuli.dart';
 
 enum _Stage { distance, dialIntro, dial, duoIntro, duo, paused, done }
 
-/// Dial astigmático y duocromática de un ojo. No arranca ni detiene [monitor].
+/// Dial astigmático (3 veces, girado) y duocromática (4 veces, alternando
+/// el lado del rojo) de un ojo. No arranca ni detiene [monitor].
 class RefractionScreen extends StatefulWidget {
   const RefractionScreen({
     super.key,
@@ -22,7 +23,14 @@ class RefractionScreen extends StatefulWidget {
     required this.distanceCheck,
     required this.onDone,
     required this.onExit,
+    this.checkFirst = true,
+    this.random,
   });
+
+  /// false = la distancia ya se comprobó para este ojo (justo antes, en la
+  /// agudeza): empieza por las instrucciones. Toda pausa vuelve a comprobarla.
+  final bool checkFirst;
+  final Random? random;
   final Eye eye;
   final DistanceMonitor monitor;
   final bool demo;
@@ -35,15 +43,37 @@ class RefractionScreen extends StatefulWidget {
 }
 
 class _RefractionScreenState extends State<RefractionScreen> {
-  var _stage = _Stage.distance;
-  int? _dialHour;
+  late var _stage = widget.checkFirst ? _Stage.distance : _Stage.dialIntro;
+  late final _random = widget.random ?? Random();
+  late final _rotations = dialOrder(_random);
+  late final _redOnLeft = duoRedOnLeft(_random);
+  final _dialMeridians = <int?>[];
+  final _duoAnswers = <DuochromeAnswer>[];
+
+  /// Blanco breve entre presentaciones para que se note el cambio.
+  bool _blank = false;
+  Timer? _blankTimer;
 
   void _go(_Stage from, _Stage to) {
     if (!mounted || _stage != from) return;
     setState(() => _stage = to);
+    _lockInput();
+    _guard.active = to == _Stage.dial || to == _Stage.duo;
+  }
+
+  void _lockInput() {
     _lock?.cancel();
     _lock = Timer(_lockTime, () => _lock = null);
-    _guard.active = to == _Stage.dial || to == _Stage.duo;
+  }
+
+  /// Siguiente presentación de la misma etapa, tras un blanco.
+  void _nextPresentation() {
+    _lockInput();
+    _blankTimer?.cancel();
+    setState(() => _blank = true);
+    _blankTimer = Timer(_lockTime, () {
+      if (mounted) setState(() => _blank = false);
+    });
   }
 
   /// Tras cada cambio se ignoran los toques: un toque doble no debe responder
@@ -64,6 +94,8 @@ class _RefractionScreenState extends State<RefractionScreen> {
     onPause: (_) => setState(() {
       _next = _stage;
       _stage = _Stage.paused;
+      _blankTimer?.cancel();
+      _blank = false;
     }),
   );
 
@@ -71,6 +103,7 @@ class _RefractionScreenState extends State<RefractionScreen> {
   void initState() {
     super.initState();
     _guard.active = false;
+    if (!widget.checkFirst) _lockInput();
   }
 
   @override
@@ -82,31 +115,46 @@ class _RefractionScreenState extends State<RefractionScreen> {
   @override
   void dispose() {
     _lock?.cancel();
+    _blankTimer?.cancel();
     _guard.dispose();
     super.dispose();
   }
 
+  bool _accepts(_Stage stage) =>
+      _stage == stage && _lock == null && !_blank && _guard.acceptsAnswers;
+
   void _answerDial(int? hour) {
-    if (_stage != _Stage.dial || _lock != null || !_guard.acceptsAnswers) {
-      return;
-    }
+    if (!_accepts(_Stage.dial)) return;
     hapticTap();
-    _dialHour = hour;
-    _go(_Stage.dial, _Stage.duoIntro);
+    final rotation = _rotations[_dialMeridians.length];
+    _dialMeridians.add(hour == null ? null : dialMeridianDeg(hour, rotation));
+    if (_dialMeridians.length < _rotations.length) {
+      _nextPresentation();
+    } else {
+      _go(_Stage.dial, _Stage.duoIntro);
+    }
   }
 
   void _answerDuo(DuochromeAnswer answer) {
-    if (_stage != _Stage.duo || _lock != null || !_guard.acceptsAnswers) return;
+    if (!_accepts(_Stage.duo)) return;
     hapticTap();
+    _duoAnswers.add(answer);
+    if (_duoAnswers.length < duoPresentations) {
+      _nextPresentation();
+      return;
+    }
     _go(_Stage.duo, _Stage.done);
     widget.onDone(
-      RefractionResult(
-        eye: widget.eye,
-        dialClockHour: _dialHour,
-        duochrome: answer,
+      refractionResult(
+        widget.eye,
+        dialMeridians: _dialMeridians,
+        duochromeAnswers: _duoAnswers,
       ),
     );
   }
+
+  bool get _redLeft =>
+      _redOnLeft[min(_duoAnswers.length, duoPresentations - 1)];
 
   @override
   Widget build(BuildContext context) => switch (_stage) {
@@ -119,20 +167,25 @@ class _RefractionScreenState extends State<RefractionScreen> {
       points: const [
         'Verás líneas numeradas como un reloj. Mira el centro.',
         'Elige la línea que veas más negra y nítida, o «Todas iguales».',
+        'Se repite 3 veces con el dial un poco girado.',
       ],
       primaryLabel: 'Ver las líneas',
       onPrimary: () => _tapTo(_Stage.dialIntro, _Stage.dial),
       onExit: widget.onExit,
     ),
     _Stage.dial => _testScreen(
-      question: '¿Qué línea ves más nítida?',
+      question:
+          'Dial ${min(_dialMeridians.length + 1, _rotations.length)} de '
+          '${_rotations.length}. ¿Qué línea ves más nítida?',
       stimulus: LayoutBuilder(
         builder: (context, box) => SizedBox.square(
           dimension: min(
             _stimulusSide(context),
             min(box.maxWidth, box.maxHeight),
           ),
-          child: const AstigmaticDial(),
+          child: _blank || _dialMeridians.length >= _rotations.length
+              ? null
+              : AstigmaticDial(rotationDeg: _rotations[_dialMeridians.length]),
         ),
       ),
       answers: [
@@ -150,26 +203,31 @@ class _RefractionScreenState extends State<RefractionScreen> {
       illustration: const DuochromeIllustration(),
       badge: EyeBadge(eye: widget.eye),
       points: const [
-        'Verás los mismos anillos negros en dos lados: rojo a la izquierda y '
-            'verde a la derecha.',
-        'Elige el lado donde los anillos se ven más nítidos, no el color más '
+        'Verás los mismos anillos negros sobre rojo y sobre verde.',
+        'Elige el color donde los anillos se ven más nítidos, no el más '
             'brillante. Si no notas diferencia, toca «Iguales».',
+        'Se repite 4 veces y los colores cambian de lado.',
       ],
       primaryLabel: 'Ver los anillos',
       onPrimary: () => _tapTo(_Stage.duoIntro, _Stage.duo),
       onExit: widget.onExit,
     ),
     _Stage.duo => _testScreen(
-      question: '¿En qué lado ves los anillos más nítidos?',
+      question:
+          'Rojo y verde ${min(_duoAnswers.length + 1, duoPresentations)} de '
+          '$duoPresentations. ¿Dónde ves los anillos más nítidos?',
       stimulus: Builder(
         builder: (context) => SizedBox(
           height: _stimulusSide(context),
-          child: const DuochromePanel(),
+          child: _blank ? null : DuochromePanel(redOnLeft: _redLeft),
         ),
       ),
       top: Row(
         children: [
-          for (final label in ['Izquierda: rojo', 'Derecha: verde'])
+          for (final label
+              in _redLeft
+                  ? ['Izquierda: rojo', 'Derecha: verde']
+                  : ['Izquierda: verde', 'Derecha: rojo'])
             Expanded(
               child: Text(
                 label,
@@ -180,9 +238,15 @@ class _RefractionScreenState extends State<RefractionScreen> {
         ],
       ),
       answers: [
+        // Cada botón bajo el lado de su color.
         _row([
-          _button('Lado rojo', () => _answerDuo(DuochromeAnswer.red)),
-          _button('Lado verde', () => _answerDuo(DuochromeAnswer.green)),
+          for (final red in _redLeft ? [true, false] : [false, true])
+            red
+                ? _button('Lado rojo', () => _answerDuo(DuochromeAnswer.red))
+                : _button(
+                    'Lado verde',
+                    () => _answerDuo(DuochromeAnswer.green),
+                  ),
         ]),
         _button('Iguales', () => _answerDuo(DuochromeAnswer.equal)),
       ],
@@ -198,7 +262,7 @@ class _RefractionScreenState extends State<RefractionScreen> {
   };
 
   /// Alto reservado para pregunta y respuestas, con letra ampliada.
-  static const double _chrome = 8.5 * AppSpacing.xxl;
+  static const double _chrome = 9 * AppSpacing.xxl;
 
   /// Depende solo de la pantalla, no del tamaño de letra.
   double _stimulusSide(BuildContext context) {

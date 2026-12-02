@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import '../../../core/models.dart';
 import '../../acuity/domain/acuity.dart' as acuity_domain;
+import '../../refraction/domain/refraction.dart';
 import '../../interpretation/domain/interpretation.dart';
 
 /// Equivalente Snellen de una agudeza en centésimas: valores normalizados de
@@ -69,20 +70,49 @@ String typeLabel(ColorType t) => switch (t) {
   ColorType.undetermined => 'Tipo no determinado',
 };
 
-String dialText(RefractionResult? r) => switch (r) {
-  null => 'No realizada',
-  RefractionResult(dialClockHour: null) => 'Todas las líneas iguales',
-  RefractionResult(dialClockHour: 6) => 'Más nítida: línea 12–6',
-  RefractionResult(:final dialClockHour?) =>
-    'Más nítida: línea $dialClockHour–${dialClockHour + 6}',
-};
+/// Dial: meridiano de la línea más nítida si fue constante.
+String dialText(RefractionResult? r) {
+  if (r == null || r.dialMeridians.isEmpty) return 'No realizada';
+  final n = r.dialMeridians.length;
+  final c = r.dialConsistency;
+  if (r.axisDeg case final axis?) {
+    return 'Más nítida: línea de $axis° ($c de $n veces)';
+  }
+  final equal = r.dialMeridians.where((m) => m == null).length;
+  if (n == 1) {
+    return equal == 1
+        ? 'Todas las líneas iguales (una sola respuesta)'
+        : 'Una línea más nítida (una sola respuesta)';
+  }
+  return equal >= dialSignalAgreement
+      ? 'Todas las líneas iguales ($equal de $n veces)'
+      : 'Sin una línea constante';
+}
 
-String duochromeText(DuochromeAnswer? d) => switch (d) {
-  null => 'No realizada',
-  DuochromeAnswer.red => 'Más nítido en rojo',
-  DuochromeAnswer.green => 'Más nítido en verde',
-  DuochromeAnswer.equal => 'Igual en ambos',
-};
+/// Duocromática: color más nítido si fue constante.
+String duochromeText(RefractionResult? r) {
+  if (r == null || r.duochromeAnswers.isEmpty) return 'No realizada';
+  final n = r.duochromeAnswers.length;
+  final c = r.duoConsistency;
+  if (n == 1) {
+    return '${switch (r.duochromeAnswers.single) {
+      DuochromeAnswer.red => 'Más nítido en rojo',
+      DuochromeAnswer.green => 'Más nítido en verde',
+      DuochromeAnswer.equal => 'Igual en ambos',
+    }} (una sola respuesta)';
+  }
+  return switch (r.duochrome) {
+    DuochromeAnswer.red => 'Más nítido en rojo ($c de $n veces)',
+    DuochromeAnswer.green => 'Más nítido en verde ($c de $n veces)',
+    _
+        when r.duochromeAnswers
+                .where((a) => a == DuochromeAnswer.equal)
+                .length >=
+            duoSignalAgreement =>
+      'Igual en ambos ($c de $n veces)',
+    _ => 'Sin una respuesta constante',
+  };
+}
 
 String recommendationLabel(Interpretation i) => !i.valid
     ? 'No válido'

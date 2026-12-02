@@ -1,13 +1,16 @@
 /// Conversión de una sesión a JSON y de vuelta (Dart puro).
 ///
-/// Versión 2: agudeza en centésimas de LogMAR, con intervalo, ensayos y
-/// controles, y etapas obligatorias de la sesión. Lee también la versión 1
-/// (fase 1), cuya agudeza estaba en décimas.
+/// Versión 3: agudeza en centésimas de LogMAR con intervalo, ensayos y
+/// controles; etapas obligatorias; dial y duocromática repetidos (respuestas
+/// crudas, el análisis se recalcula al leer). Lee también:
+/// - v1 (fase 1): agudeza en décimas y refracción con una sola respuesta.
+/// - v2 (T1): como v3, pero refracción con una sola respuesta.
 library;
 
 import '../../../core/models.dart';
+import '../../refraction/domain/refraction.dart';
 
-const int sessionSchemaVersion = 2;
+const int sessionSchemaVersion = 3;
 
 /// Etapas que exigía la app en la versión 1 del formato.
 const v1RequiredStages = {
@@ -45,7 +48,10 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
   },
   'refraction': {
     for (final MapEntry(key: e, value: r) in s.refraction.entries)
-      e.name: {'dialClockHour': r.dialClockHour, 'duochrome': r.duochrome.name},
+      e.name: {
+        'dialMeridians': r.dialMeridians,
+        'duochromeAnswers': [for (final a in r.duochromeAnswers) a.name],
+      },
   },
   if (s.color case final c?)
     'color': {
@@ -140,11 +146,30 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
       in (j['refraction'] as Map? ?? {}).entries) {
     final eye = Eye.values.byName(key as String);
     final r = value as Map;
-    s.refraction[eye] = RefractionResult(
-      eye: eye,
-      dialClockHour: r['dialClockHour'] as int?,
-      duochrome: DuochromeAnswer.values.byName(r['duochrome'] as String),
-    );
+    s.refraction[eye] = version < 3
+        // Una sola presentación: la hora del dial sin rotar y una respuesta.
+        ? refractionResult(
+            eye,
+            dialMeridians: [
+              switch (r['dialClockHour']) {
+                final int h => dialMeridianDeg(h, 0),
+                _ => null,
+              },
+            ],
+            duochromeAnswers: [
+              DuochromeAnswer.values.byName(r['duochrome']! as String),
+            ],
+          )
+        : refractionResult(
+            eye,
+            dialMeridians: [
+              for (final m in r['dialMeridians']! as List) m as int?,
+            ],
+            duochromeAnswers: [
+              for (final a in r['duochromeAnswers']! as List)
+                DuochromeAnswer.values.byName(a as String),
+            ],
+          );
   }
   if (j['color'] case final Map<String, Object?> c) {
     s.color = ColorResult(

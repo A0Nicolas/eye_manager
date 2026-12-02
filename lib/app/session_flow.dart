@@ -26,9 +26,11 @@ String newSessionCode([Random? random]) {
 
 enum _Stage {
   calibration,
+  // Un solo cambio de ojo: las dos pruebas del derecho y luego las del
+  // izquierdo.
   acuityRight,
-  acuityLeft,
   refractionRight,
+  acuityLeft,
   refractionLeft,
   colorCheck,
   color,
@@ -163,6 +165,9 @@ class _SessionFlowState extends State<SessionFlow> {
     monitor: _monitor,
     demo: _demo,
     distanceCheck: (ready) => _check(eye, FlowStep.refraction, ready),
+    // Viene de la agudeza del mismo ojo: si la distancia sigue bien, no
+    // vuelve a pedir taparse el ojo. Si no, la comprueba.
+    checkFirst: _monitor.status != DistanceStatus.ok,
     onExit: _exit,
     onDone: (r) {
       _session.refraction[eye] = r;
@@ -212,9 +217,9 @@ class _SessionFlowState extends State<SessionFlow> {
             _go(_Stage.acuityRight);
           },
         ),
-        _Stage.acuityRight => _acuity(Eye.right, _Stage.acuityLeft),
-        _Stage.acuityLeft => _acuity(Eye.left, _Stage.refractionRight),
-        _Stage.refractionRight => _refraction(Eye.right, _Stage.refractionLeft),
+        _Stage.acuityRight => _acuity(Eye.right, _Stage.refractionRight),
+        _Stage.refractionRight => _refraction(Eye.right, _Stage.acuityLeft),
+        _Stage.acuityLeft => _acuity(Eye.left, _Stage.refractionLeft),
         _Stage.refractionLeft => _refraction(Eye.left, _Stage.colorCheck),
         // La prueba de color usa ambos ojos: vuelve a exigir distancia y luz.
         _Stage.colorCheck => DistanceCheckView(

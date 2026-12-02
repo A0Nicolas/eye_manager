@@ -43,9 +43,15 @@ Reliability reliabilityOf(SessionResult s) => switch (reliabilityPoints(s)) {
 /// validado en pantalla y nunca cambian la recomendación (docs/contexto/02).
 /// No nombra ninguna condición.
 enum RefractionSign {
-  duochromeRed('en la duocromática se vio más nítido el lado rojo'),
-  duochromeGreen('en la duocromática se vio más nítido el lado verde'),
-  dialLine('en el dial una línea se vio más nítida que las demás');
+  duochromeRed(
+    'en la duocromática se vio más nítido el lado rojo de forma '
+    'constante',
+  ),
+  duochromeGreen(
+    'en la duocromática se vio más nítido el lado verde de forma '
+    'constante',
+  ),
+  dialLine('en el dial se eligió de forma constante una misma línea');
 
   const RefractionSign(this.label);
   final String label;
@@ -219,7 +225,7 @@ EyeFindings _interpretEye(SessionResult s, Eye eye) {
   final signs = {
     if (r?.duochrome == DuochromeAnswer.red) RefractionSign.duochromeRed,
     if (r?.duochrome == DuochromeAnswer.green) RefractionSign.duochromeGreen,
-    if (r?.dialClockHour != null) RefractionSign.dialLine,
+    if (r?.axisDeg != null) RefractionSign.dialLine,
   };
   final t = a?.worstCaseCenti;
   return EyeFindings(

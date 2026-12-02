@@ -11,41 +11,51 @@ import '../../acuity/presentation/landolt_c.dart';
 const duochromeRed = Color(0xFFFF0000);
 const duochromeGreen = Color(0xFF009400);
 
-/// Dial astigmático: 12 radios de igual grosor con su hora.
+/// Dial astigmático: 12 radios de igual grosor con su hora, girados
+/// [rotationDeg] grados en sentido horario (los números giran con su línea).
 class AstigmaticDial extends StatelessWidget {
-  const AstigmaticDial({super.key});
+  const AstigmaticDial({super.key, this.rotationDeg = 0});
+  final int rotationDeg;
 
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
     label: 'Dial de líneas numeradas del 1 al 12, como un reloj',
-    child: const _Dial(),
+    child: _Dial(rotationDeg),
   );
 }
 
 class _Dial extends LeafRenderObjectWidget {
-  const _Dial();
+  const _Dial(this.rotationDeg);
+  final int rotationDeg;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderDial(MediaQuery.devicePixelRatioOf(context));
+      _RenderDial(MediaQuery.devicePixelRatioOf(context), rotationDeg);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderDial).dpr = MediaQuery.devicePixelRatioOf(
-        context,
-      );
+      (renderObject as _RenderDial)
+        ..dpr = MediaQuery.devicePixelRatioOf(context)
+        ..rotationDeg = rotationDeg;
 }
 
 /// RenderBox por lo mismo que LandoltC: con el centro en un píxel físico, las
 /// líneas vertical y horizontal se dibujan con idéntico borde.
 class _RenderDial extends RenderBox {
-  _RenderDial(this._dpr);
+  _RenderDial(this._dpr, this._rotationDeg);
   double _dpr;
+  int _rotationDeg;
 
   set dpr(double value) {
     if (value == _dpr) return;
     _dpr = value;
+    markNeedsPaint();
+  }
+
+  set rotationDeg(int value) {
+    if (value == _rotationDeg) return;
+    _rotationDeg = value;
     markNeedsPaint();
   }
 
@@ -67,7 +77,9 @@ class _RenderDial extends RenderBox {
       // Número entero de píxeles físicos, el mismo para todas las líneas.
       ..strokeWidth = (AppSpacing.xs / 2 * _dpr).roundToDouble() / _dpr;
     for (var h = 1; h <= 12; h++) {
-      final dir = Offset.fromDirection(h * math.pi / 6 - math.pi / 2);
+      final dir = Offset.fromDirection(
+        h * math.pi / 6 - math.pi / 2 + _rotationDeg * math.pi / 180,
+      );
       canvas.drawLine(c + dir * inner, c + dir * outer, p);
       final tp = TextPainter(
         text: TextSpan(
@@ -82,21 +94,25 @@ class _RenderDial extends RenderBox {
   }
 }
 
-/// Mitad roja a la izquierda y verde a la derecha, con los mismos anillos.
+/// Una mitad roja y otra verde, con los mismos anillos. [redOnLeft] elige
+/// el lado del rojo.
 class DuochromePanel extends StatelessWidget {
-  const DuochromePanel({super.key});
+  const DuochromePanel({super.key, this.redOnLeft = true});
+  final bool redOnLeft;
 
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
-    label:
-        'Anillos negros iguales, sobre rojo a la izquierda y sobre verde a '
-        'la derecha',
-    child: const Row(
+    label: redOnLeft
+        ? 'Anillos negros iguales, sobre rojo a la izquierda y sobre verde a '
+              'la derecha'
+        : 'Anillos negros iguales, sobre verde a la izquierda y sobre rojo a '
+              'la derecha',
+    child: Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: _Half(duochromeRed)),
-        Expanded(child: _Half(duochromeGreen)),
+        Expanded(child: _Half(redOnLeft ? duochromeRed : duochromeGreen)),
+        Expanded(child: _Half(redOnLeft ? duochromeGreen : duochromeRed)),
       ],
     ),
   );

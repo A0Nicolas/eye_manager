@@ -11,6 +11,7 @@ import 'package:eye_manager/features/acuity/presentation/acuity_screen.dart';
 import 'package:eye_manager/features/calibration/presentation/calibration_screen.dart';
 import 'package:eye_manager/features/calibration/presentation/distance_check_view.dart';
 import 'package:eye_manager/features/color_vision/presentation/color_test_screen.dart';
+import 'package:eye_manager/features/refraction/domain/refraction.dart';
 import 'package:eye_manager/features/refraction/presentation/refraction_screen.dart';
 import 'package:eye_manager/features/history/data/session_repository.dart';
 import 'package:eye_manager/features/result/presentation/result_screen.dart';
@@ -50,8 +51,9 @@ class FakeMonitor extends DistanceMonitor {
   int stops = 0;
   bool disposed = false;
 
+  DistanceStatus current = DistanceStatus.ok;
   @override
-  DistanceStatus get status => DistanceStatus.ok;
+  DistanceStatus get status => current;
   @override
   double? get distanceCm => 40;
   @override
@@ -113,25 +115,28 @@ void main() {
   }) async {
     screen<CalibrationScreen>(tester).onDone(calibration);
     await settle(tester);
+    // Un solo cambio de ojo: agudeza y refracción del derecho, luego del
+    // izquierdo.
     for (final (eye, centi) in [(Eye.right, 0), (Eye.left, 50)]) {
-      final s = screen<AcuityScreen>(tester);
-      expect(s.eye, eye);
-      expect(s.dpi, 260.11);
-      expect(s.demo, calibration.demo);
-      s.onDone(AcuityResult(eye: eye, logMarCenti: centi));
+      final a = screen<AcuityScreen>(tester);
+      expect(a.eye, eye);
+      expect(a.dpi, 260.11);
+      expect(a.demo, calibration.demo);
+      a.onDone(AcuityResult(eye: eye, logMarCenti: centi));
       await settle(tester);
-    }
-    for (final eye in [Eye.right, Eye.left]) {
-      final s = screen<RefractionScreen>(tester);
-      expect(s.eye, eye);
-      expect(s.demo, calibration.demo);
-      s.onDone(
-        RefractionResult(
-          eye: eye,
-          dialClockHour: null,
-          duochrome: eye == Eye.left
-              ? DuochromeAnswer.red
-              : DuochromeAnswer.equal,
+      final r = screen<RefractionScreen>(tester);
+      expect(r.eye, eye);
+      expect(r.demo, calibration.demo);
+      // La distancia sigue bien: no vuelve a pedir taparse el ojo.
+      expect(r.checkFirst, isFalse);
+      r.onDone(
+        refractionResult(
+          eye,
+          dialMeridians: const [null, null, null],
+          duochromeAnswers: List.filled(
+            4,
+            eye == Eye.left ? DuochromeAnswer.red : DuochromeAnswer.equal,
+          ),
         ),
       );
       await settle(tester);
@@ -183,6 +188,24 @@ void main() {
     expect(find.text('Resultado no válido'), findsNothing);
     expect(find.textContaining('Agudeza reducida'), findsWidgets);
     expect(find.textContaining('Sospecha de miopía'), findsNothing);
+  });
+
+  testWidgets('si la distancia no está bien, la refracción la comprueba', (
+    tester,
+  ) async {
+    await pumpFlow(tester);
+    screen<CalibrationScreen>(
+      tester,
+    ).onDone(const CalibrationResult(distanceCm: 40, lux: 300, brightness: 1));
+    await settle(tester);
+    monitor.current = DistanceStatus.tooFar;
+    screen<AcuityScreen>(tester)
+        .onDone(const AcuityResult(eye: Eye.right, logMarCenti: 0));
+    await settle(tester);
+    final r = screen<RefractionScreen>(tester);
+    expect(r.eye, Eye.right);
+    expect(r.checkFirst, isTrue);
+    expect(find.byType(DistanceCheckView), findsOneWidget);
   });
 
   testWidgets('al llegar al resultado se guarda en el historial', (

@@ -179,18 +179,39 @@ class AcuityResult {
 
 enum DuochromeAnswer { red, green, equal }
 
+/// Dial y duocromática de un ojo: respuestas crudas y su análisis
+/// (features/refraction/domain). Datos orientativos.
 class RefractionResult {
   const RefractionResult({
     required this.eye,
-    required this.dialClockHour,
-    required this.duochrome,
+    this.dialMeridians = const [],
+    this.axisDeg,
+    this.dialConsistency = 0,
+    this.duochromeAnswers = const [],
+    this.duochrome,
+    this.duoConsistency = 0,
   });
   final Eye eye;
 
-  /// Línea más nítida según la hora del dial, 1..6 (la línea 12-6 es 6).
-  /// null = todas iguales.
-  final int? dialClockHour;
-  final DuochromeAnswer duochrome;
+  /// Meridiano (1..180°) de la línea elegida en cada presentación del dial;
+  /// null = "Todas iguales".
+  final List<int?> dialMeridians;
+
+  /// Meridiano de la línea más nítida si 2 de 3 respuestas coinciden; si no,
+  /// null. No es el eje del cilindro.
+  final int? axisDeg;
+
+  /// Mayor número de respuestas del dial que coinciden, 0..3.
+  final int dialConsistency;
+
+  /// Respuesta en cada presentación de la duocromática.
+  final List<DuochromeAnswer> duochromeAnswers;
+
+  /// Rojo o verde si 3 de 4 respuestas coinciden; si no, null.
+  final DuochromeAnswer? duochrome;
+
+  /// Mayor número de respuestas iguales de la duocromática, 0..4.
+  final int duoConsistency;
 }
 
 enum ColorOutcome { normal, repeat, redGreenSuspect }

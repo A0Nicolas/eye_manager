@@ -97,8 +97,7 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
             ],
             [
               'Duocromática',
-              for (final e in Eye.values)
-                duochromeText(s.refraction[e]?.duochrome),
+              for (final e in Eye.values) duochromeText(s.refraction[e]),
             ],
           ]),
           _t(

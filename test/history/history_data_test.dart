@@ -55,7 +55,7 @@ void main() {
       );
     });
 
-    test('v2: ensayos, intervalo y etapas obligatorias', () {
+    test('v3: ensayos, intervalo y etapas obligatorias', () {
       final s = SessionResult(
         code: 'EM-2',
         date: DateTime(2026, 12, 3),
@@ -91,7 +91,7 @@ void main() {
         ],
       );
       final json = sessionToJson(s);
-      expect(json['v'], 2);
+      expect(json['v'], 3);
       final back = sessionFromJson(
         (jsonDecode(jsonEncode(json)) as Map).cast<String, Object?>(),
       );
@@ -106,7 +106,7 @@ void main() {
 
     test('una versión futura no se lee a medias', () {
       expect(
-        () => sessionFromJson({'v': 3, 'code': 'X', 'date': '2026-12-01'}),
+        () => sessionFromJson({'v': 4, 'code': 'X', 'date': '2026-12-01'}),
         throwsFormatException,
       );
     });
@@ -145,7 +145,33 @@ void main() {
       final row = Map.fromIterables(csvHeader, sessionRow(s));
       expect(row['od_logmar'], '0.30');
       expect(row['oi_logmar'], '1.10');
+      // Una sola respuesta de dial y duocromática: se conserva, sin señal.
+      final rr = s.refraction[Eye.right]!, rl = s.refraction[Eye.left]!;
+      expect(rr.dialMeridians, [30]);
+      expect(rr.duochromeAnswers, [DuochromeAnswer.red]);
+      expect((rr.axisDeg, rr.duochrome), (null, null));
+      expect(rl.dialMeridians, [null]);
+      expect(rl.duochromeAnswers, [DuochromeAnswer.equal]);
+      expect(i.eyes[Eye.right]!.signs, isEmpty);
+      expect(row['od_dial_eje'], '');
+      expect(row['od_dial_consistencia'], '1');
     }
+
+    test('v2: refracción de una sola respuesta', () {
+      final s = sessionFromJson({
+        'v': 2,
+        'code': 'EM-V2',
+        'date': '2026-12-03T10:00:00.000',
+        'requiredStages': ['calibration', 'acuity', 'refraction', 'color'],
+        'refraction': {
+          'right': {'dialClockHour': 6, 'duochrome': 'green'},
+        },
+      });
+      final r = s.refraction[Eye.right]!;
+      expect(r.dialMeridians, [90]);
+      expect(r.duochromeAnswers, [DuochromeAnswer.green]);
+      expect((r.axisDeg, r.duochrome), (null, null));
+    });
 
     test('desde JSON', () {
       expectV1(
@@ -219,6 +245,15 @@ void main() {
       expect(row['od_logmar'], '0.30');
       expect(row['od_estado'], 'borderline');
       expect(row['od_senales_orientativas'], 'duochromeRed|dialLine');
+      // Dial en la hora 2 sin girar: meridiano 30°, 3 de 3; rojo 4 de 4.
+      expect(row['od_dial_eje'], '30');
+      expect(row['od_dial_consistencia'], '3');
+      expect(row['od_duo'], 'red');
+      expect(row['od_duo_consistencia'], '4');
+      expect(row['oi_dial_eje'], '');
+      expect(row['oi_dial_consistencia'], '3');
+      expect(row['oi_duo'], '');
+      expect(row['oi_duo_consistencia'], '4');
       expect(row['oi_logmar'], '0.00');
       expect(row['diferencia_interocular_logmar'], '0.30');
       expect(row['color_aciertos'], '12');

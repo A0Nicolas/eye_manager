@@ -1,7 +1,10 @@
 import 'package:eye_manager/core/models.dart';
+import 'package:eye_manager/features/refraction/domain/refraction.dart';
 
 /// Sesión completa y normal; los argumentos alteran solo el ojo [eye], salvo
-/// [other], que es la agudeza del otro ojo. Agudezas en centésimas.
+/// [other], que es la agudeza del otro ojo. Agudezas en centésimas. [dial]
+/// (hora 1..6) y [duo] se repiten en todas las presentaciones: son señales
+/// constantes.
 SessionResult session({
   CalibrationResult? calibration = const CalibrationResult(
     distanceCm: 40,
@@ -30,10 +33,14 @@ SessionResult session({
       faceLost: on && faceLost,
       distancePauses: on ? pauses : 0,
     );
-    s.refraction[e] = RefractionResult(
-      eye: e,
-      dialClockHour: on ? dial : null,
-      duochrome: on ? duo : DuochromeAnswer.equal,
+    final m = on && dial != null ? dialMeridianDeg(dial, 0) : null;
+    s.refraction[e] = refractionResult(
+      e,
+      dialMeridians: [m, m, m],
+      duochromeAnswers: List.filled(
+        duoPresentations,
+        on ? duo : DuochromeAnswer.equal,
+      ),
     );
   }
   return s;

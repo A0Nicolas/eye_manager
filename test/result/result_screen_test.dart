@@ -111,7 +111,7 @@ void main() {
       'Agudeza reducida',
       'Dato orientativo',
       'No cambia la recomendación',
-      'línea 3–9',
+      'línea de 180° (3 de 3 veces)',
       'Más nítido en rojo',
       'peor que 20/200',
       'Sospecha de dificultad rojo-verde',
@@ -124,10 +124,10 @@ void main() {
     hasNot('astigmatismo');
   });
 
-  testWidgets('tipo no determinado y línea 12–6', (tester) async {
+  testWidgets('tipo no determinado y línea de 90°', (tester) async {
     await pump(tester, session(centi: 20, dial: 6, correct: 5));
     has('Tipo no determinado');
-    has('línea 12–6');
+    has('línea de 90° (3 de 3 veces)');
     has('20/32');
   });
 

@@ -1,5 +1,6 @@
 import 'package:eye_manager/core/models.dart';
 import 'package:eye_manager/features/interpretation/domain/interpretation.dart';
+import 'package:eye_manager/features/refraction/domain/refraction.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'session_fixture.dart';
@@ -209,6 +210,26 @@ void main() {
     expect(f.acuity, AcuityStatus.notMeasured);
     expect(f.needsReferral, isFalse);
     expect(f.signs, {RefractionSign.duochromeRed, RefractionSign.dialLine});
+  });
+
+  test('respuestas inconsistentes: sin señal ni efecto', () {
+    for (final centi in [0, 30, 40]) {
+      final base = session(centi: centi);
+      final s = session(centi: centi)
+        ..refraction[Eye.right] = refractionResult(
+          Eye.right,
+          dialMeridians: const [30, 90, 150],
+          duochromeAnswers: const [
+            DuochromeAnswer.red,
+            DuochromeAnswer.red,
+            DuochromeAnswer.green,
+            DuochromeAnswer.equal,
+          ],
+        );
+      final i = interpret(s);
+      expect(i.eyes[Eye.right]!.signs, isEmpty);
+      expect(i.recommendation, interpret(base).recommendation);
+    }
   });
 
   test('faceLost y pausas son advertencias, no invalidan', () {
