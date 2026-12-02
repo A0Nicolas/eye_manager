@@ -80,7 +80,8 @@ Finder _key(LandoltOrientation o) =>
 /// Toca la respuesta y verifica que el botón está a la vista.
 Future<void> _tap(WidgetTester tester, {required bool correct}) async {
   final o = _c(tester).orientation;
-  final target = correct ? o : LandoltOrientation.values[(o.index + 1) % 4];
+  const c = LandoltOrientation.cardinal;
+  final target = correct ? o : c[(c.indexOf(o) + 1) % 4];
   expect(_key(target).hitTestable(), findsOneWidget);
   await tester.tap(_key(target));
   await tester.pump();
@@ -116,7 +117,8 @@ Future<void> _line(WidgetTester tester, int hits, {int of = 5}) async {
 
 void main() {
   group('render', () {
-    for (final o in LandoltOrientation.values) {
+    // La pantalla actual solo usa las 4 direcciones principales.
+    for (final o in LandoltOrientation.cardinal) {
       for (final tenths in [0, 10]) {
         testWidgets('abertura $o en $tenths', (tester) async {
           _view(tester, const Size(384, 853), 1.5);

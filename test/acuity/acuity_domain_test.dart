@@ -76,7 +76,7 @@ void main() {
     for (var seed = 0; seed < 50; seed++) {
       final q = OrientationSequence(Random(seed));
       final l = [for (var i = 0; i < 400; i++) q.next()];
-      for (final o in LandoltOrientation.values) {
+      for (final o in LandoltOrientation.cardinal) {
         expect(l.where((x) => x == o).length, inInclusiveRange(60, 140));
       }
       for (var i = 2; i < l.length; i++) {

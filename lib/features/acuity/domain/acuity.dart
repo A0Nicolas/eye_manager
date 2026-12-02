@@ -1,4 +1,7 @@
-/// Agudeza visual (Dart puro). Agudezas en décimas de LogMAR enteras.
+/// Agudeza visual (Dart puro): optotipo, tamaños y orientaciones.
+///
+/// La escalera por líneas ([AcuityStaircase]) queda solo hasta que la pantalla
+/// pase al motor letra a letra (acuity_engine.dart).
 library;
 
 import 'dart:math' as math;
@@ -11,14 +14,22 @@ const int hitsToPass = 3;
 /// Hasta esta línea la abertura mide menos de 2 px en el teléfono de prueba.
 const int limitedResolutionMaxTenths = 2;
 
-/// Diámetro del optotipo en píxeles físicos: 5′ × 10^LogMAR a 40 cm.
+/// Diámetro del optotipo en píxeles físicos: 5′ × 10^LogMAR a 40 cm
+/// (Landolt C, ISO 8596). [tenths] en décimas de LogMAR.
 double optotypeDiameterPx(int tenths, double dpi) =>
+    optotypeDiameterPxCenti(tenths * 10, dpi);
+
+/// Igual que [optotypeDiameterPx], con LogMAR en centésimas.
+double optotypeDiameterPxCenti(int centi, double dpi) =>
     2 *
     testDistanceMm *
     math.tan(5 / 60 * math.pi / 180 / 2) *
-    math.pow(10, tenths / 10) *
+    math.pow(10, centi / 100) *
     dpi /
     25.4;
+
+/// Abertura de la Landolt C en píxeles físicos: 1/5 del diámetro.
+double gapPx(int centi, double dpi) => optotypeDiameterPxCenti(centi, dpi) / 5;
 
 /// Snellen 20/x con los valores normalizados de la escala, para 0..10.
 String snellen(int tenths) {
@@ -26,8 +37,37 @@ String snellen(int tenths) {
   return '20/${x[tenths]}';
 }
 
-/// Dirección de la abertura.
-enum LandoltOrientation { up, right, down, left }
+/// Dirección de la abertura, en sentido horario desde arriba.
+enum LandoltOrientation {
+  up('arriba'),
+  upRight('arriba a la derecha'),
+  right('la derecha'),
+  downRight('abajo a la derecha'),
+  down('abajo'),
+  downLeft('abajo a la izquierda'),
+  left('la izquierda'),
+  upLeft('arriba a la izquierda');
+
+  const LandoltOrientation(this.label);
+
+  /// Se lee tras "Abertura hacia".
+  final String label;
+
+  /// Ángulo en grados, en sentido horario desde arriba.
+  int get degrees => index * 45;
+
+  bool get diagonal => index.isOdd;
+
+  /// Las cuatro direcciones principales, en el orden de la escalera antigua.
+  static const cardinal = [up, right, down, left];
+
+  /// Opciones de un ensayo con [choices] 4 u 8.
+  static List<LandoltOrientation> options(int choices) => switch (choices) {
+    4 => cardinal,
+    8 => values,
+    _ => throw ArgumentError.value(choices, 'choices', 'debe ser 4 u 8'),
+  };
+}
 
 /// Orientaciones al azar, sin más de dos iguales seguidas.
 class OrientationSequence {
@@ -37,9 +77,10 @@ class OrientationSequence {
   LandoltOrientation? _last;
   bool _repeated = false;
 
-  LandoltOrientation next() {
+  /// Siguiente orientación entre [choices] opciones (4 u 8).
+  LandoltOrientation next([int choices = 4]) {
     final options = [
-      for (final o in LandoltOrientation.values)
+      for (final o in LandoltOrientation.options(choices))
         if (!(_repeated && o == _last)) o,
     ];
     final o = options[_random.nextInt(options.length)];

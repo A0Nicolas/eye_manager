@@ -87,12 +87,8 @@ Offset physicalPixelShift(RenderBox box, Offset local, double dpr) {
 /// Anillo de diámetro d, grosor d/5 y abertura d/5 de lados paralelos.
 Path landoltPath(Offset center, double d, LandoltOrientation orientation) {
   final outer = d / 2, inner = d * 0.3, halfGap = d / 10;
-  final a = switch (orientation) {
-    LandoltOrientation.right => 0.0,
-    LandoltOrientation.down => math.pi / 2,
-    LandoltOrientation.left => math.pi,
-    LandoltOrientation.up => -math.pi / 2,
-  };
+  // Ángulo de pantalla: 0 = derecha, en sentido horario (y hacia abajo).
+  final a = (orientation.degrees - 90) * math.pi / 180;
   final ao = math.asin(halfGap / outer), ai = math.asin(halfGap / inner);
   // Polígono y no arcos: a 6 px el motor aproxima los arcos de forma distinta
   // según la orientación.
