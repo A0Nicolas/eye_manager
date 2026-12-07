@@ -81,13 +81,13 @@ Plan completo: `D:\LECTURA\FLUTTER01\documentacion\plan_fase2.md`. Hallazgos: `d
 
 | Tarea | Agente | Estado |
 | --- | --- | --- |
-| T11 Dial con tríos de líneas y tamaño por dpi; duocromática con anillos de 6/12, experimental | dev-refraccion | En curso |
-| T12 `DistanceGuard` en modo monocular: sin pausas falsas con el ojo tapado | dev-refraccion | En curso |
-| T13 Corregir el logo superpuesto (`BrandMark`) | dev-refraccion | En curso |
-| T14 Catálogo de láminas (transformación, desaparición, dígito oculto, tritán, clasificación) más CCT adaptativo de 3 ejes, con tipo y severidad | dev-color-vision | En curso |
-| T15 Login, registro, términos (LOPDP) y sincronización con la API | dev-auth-cliente | En curso |
-| T16 Backend FastAPI + PostgreSQL (`eye_manager_api`) | dev-backend-api | En curso |
-| T17 Integración: codec v5, resultado, PDF y CSV; revisor clínico y tester; APK en el teléfono R8YL51VSZ5K | principal | Pendiente |
+| T11 Dial con tríos de líneas y tamaño por dpi; duocromática con anillos de 6/12, experimental | dev-refraccion | Hecho |
+| T12 `DistanceGuard` en modo monocular: sin pausas falsas con el ojo tapado | dev-refraccion | Hecho |
+| T13 Corregir el logo superpuesto (`BrandMark`) | dev-refraccion | Hecho |
+| T14 Catálogo de láminas (transformación, desaparición, dígito oculto, tritán, clasificación) más CCT adaptativo de 3 ejes, con tipo y severidad | dev-color-vision | Hecho |
+| T15 Login, registro, términos (LOPDP) y sincronización con la API | dev-auth-cliente | Hecho |
+| T16 Backend FastAPI + PostgreSQL (`eye_manager_api`) | dev-backend-api | Hecho (70 pruebas; PostgreSQL y Docker sin probar) |
+| T17 Integración: codec v5, resultado, PDF y CSV; revisor clínico y tester; APK en el teléfono R8YL51VSZ5K | principal | Hecho: v5, revisión clínica aplicada, APK instalado el 07/12 |
 
 **Aceptación de la fase 2**:
 - `flutter analyze` y `flutter test` en verde.
@@ -96,3 +96,21 @@ Plan completo: `D:\LECTURA\FLUTTER01\documentacion\plan_fase2.md`. Hallazgos: `d
 - En el teléfono: el dial y la duocromática se distinguen, no hay pausas falsas con el ojo tapado y el logo no se superpone.
 
 D-15 (T8), contraste (T7) y Amsler (T9) siguen pendientes.
+
+## Estado al 07/12/2026
+
+- **Integración**: `flutter test` con 1.617 pruebas en verde, `flutter analyze` limpio y calibración sin cambios. Formato de sesión v5.
+- **Revisión clínica** (`revisor-clinico`), cambios aplicados:
+  - la lámina se muestra 3 s y luego hay 4 s para escribir (regla propia);
+  - tolerancia del ojo tapado al ±15 % (antes ±25 %);
+  - limitaciones visibles del CCT y de la distancia con el ojo tapado;
+  - tritán ≥ 150 fuera de lo normal;
+  - sin CCT, fallar las láminas tritán da "repetir".
+- **Pendientes menores de la revisión**:
+  - el PDF muestra el tipo y el grado de color aunque la sesión no sea válida (alinearlo con `showsClassification`);
+  - el CSV no incluye los umbrales del CCT.
+- **Pendientes de la prueba de color**:
+  - el CCT en 320×568 no registra si la C quedó más chica que 4,3°;
+  - la C no tiene límite de tiempo.
+- **Riesgos para el piloto**: las láminas de dígito oculto y de transformación son aproximaciones. Hay que vigilar si una persona con visión normal ve la cifra B.
+- **Backend**: corre en la PC de desarrollo (`http://192.168.100.4:8000`, SQLite). Para el piloto hay que desplegarlo con HTTPS (Render + Neon) o mantener la PC encendida en la misma red WiFi.
