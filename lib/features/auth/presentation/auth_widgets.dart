@@ -21,10 +21,7 @@ class AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(title),
-      automaticallyImplyLeading: showBack,
-    ),
+    appBar: AppBar(title: Text(title), automaticallyImplyLeading: showBack),
     body: LayoutBuilder(
       builder: (context, box) => Column(
         children: [

@@ -55,9 +55,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  void _snack(String text) =>
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(text)));
+  /// Reemplaza el aviso anterior en vez de hacer cola.
+  void _snack(String text) => ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _exportCsv(List<SessionResult> sessions) async {
     if (_exporting) return;
