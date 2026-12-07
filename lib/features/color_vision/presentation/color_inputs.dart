@@ -85,6 +85,9 @@ class PlateKeypad extends StatelessWidget {
 
   static const noneLabel = 'No veo número';
   static const doneLabel = 'Listo';
+  static const noneKey = ValueKey('plate-none');
+  static const doneKey = ValueKey('plate-done');
+  static ValueKey<String> digitKey(int d) => ValueKey('digit-$d');
 
   @override
   Widget build(BuildContext context) => Center(
@@ -109,6 +112,7 @@ class PlateKeypad extends StatelessWidget {
               Expanded(child: _digit(0)),
               Expanded(
                 child: ColorKey(
+                  key: doneKey,
                   semanticLabel: doneLabel,
                   onTap: enabled ? onDone : null,
                   child: const Text(doneLabel, style: _labelStyle),
@@ -116,6 +120,7 @@ class PlateKeypad extends StatelessWidget {
               ),
               Expanded(
                 child: ColorKey(
+                  key: noneKey,
                   semanticLabel: noneLabel,
                   onTap: enabled ? onNone : null,
                   child: const Text(
@@ -139,6 +144,7 @@ class PlateKeypad extends StatelessWidget {
   );
 
   Widget _digit(int d) => ColorKey(
+    key: digitKey(d),
     semanticLabel: '$d',
     onTap: enabled ? () => onDigit(d) : null,
     child: Text(
