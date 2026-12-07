@@ -94,7 +94,7 @@ void main() {
         ],
       );
       final json = sessionToJson(s);
-      expect(json['v'], 4);
+      expect(json['v'], sessionSchemaVersion);
       final back = sessionFromJson(
         (jsonDecode(jsonEncode(json)) as Map).cast<String, Object?>(),
       );
@@ -109,7 +109,11 @@ void main() {
 
     test('una versión futura no se lee a medias', () {
       expect(
-        () => sessionFromJson({'v': 5, 'code': 'X', 'date': '2026-12-01'}),
+        () => sessionFromJson({
+          'v': sessionSchemaVersion + 1,
+          'code': 'X',
+          'date': '2026-12-01',
+        }),
         throwsFormatException,
       );
     });
@@ -211,7 +215,7 @@ void main() {
     });
 
     test('refracción: campos opcionales del estímulo, misma versión', () {
-      expect(sessionSchemaVersion, 4);
+      expect(sessionSchemaVersion, 5);
       final s = SessionResult(code: 'EM-R', date: DateTime(2026, 12, 7));
       s.refraction[Eye.left] = refractionResult(
         Eye.left,

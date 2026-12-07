@@ -12,7 +12,7 @@ ColorResult _roundTrip(ColorResult c) => sessionFromJson(
 ).color!;
 
 void main() {
-  test('escribe severidad, resultado y umbrales; el formato sigue en v4', () {
+  test('escribe severidad, resultado y umbrales; formato v5', () {
     final json = sessionToJson(
       _session(
         const ColorResult(
@@ -32,7 +32,7 @@ void main() {
         ),
       ),
     );
-    expect(json['v'], 4);
+    expect(json['v'], 5);
     final c = json['color']! as Map<String, Object?>;
     expect(c['severity'], 'strong');
     expect(c['outcome'], 'redGreenSuspect');

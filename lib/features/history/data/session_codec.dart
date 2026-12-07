@@ -1,5 +1,9 @@
 /// Conversión de una sesión a JSON y de vuelta (Dart puro).
 ///
+/// Versión 5 (fase 2): como la 4, más los campos del nuevo diseño de dial y
+/// duocromática, y del color (catálogo de láminas, CCT, tipo y severidad).
+/// Todos son opcionales al leer, así que v4 se lee con el mismo código.
+///
 /// Versión 4: agudeza en centésimas de LogMAR con intervalo, ensayos y
 /// controles; etapas obligatorias; dial y duocromática repetidos (respuestas
 /// crudas, el análisis se recalcula al leer); preguntas previas y CVS-Q
@@ -17,7 +21,7 @@ import '../../../core/models.dart';
 import '../../questionnaire/domain/cvsq.dart';
 import '../../refraction/domain/refraction.dart';
 
-const int sessionSchemaVersion = 4;
+const int sessionSchemaVersion = 5;
 
 /// Etapas que exigía la app en la versión 1 del formato.
 const v1RequiredStages = {
