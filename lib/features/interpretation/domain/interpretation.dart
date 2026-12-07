@@ -41,17 +41,24 @@ Reliability reliabilityOf(SessionResult s) => switch (reliabilityPoints(s)) {
 
 /// Señal del dial o de la duocromática. Es un dato orientativo: no se han
 /// validado en pantalla y nunca cambian la recomendación (docs/contexto/02).
-/// No nombra ninguna condición.
+/// El dial solo se informa como señal de astigmatismo moderado o alto, sin
+/// eje: a 40 cm y sin niebla no detecta cilindros bajos ni mide el eje con
+/// fiabilidad (StatPearls NBK589695; Su et al. 2025). La duocromática de
+/// cerca solo indica un balance de enfoque experimental (EyeWiki, Duochrome
+/// Test; regla propia del prototipo).
 enum RefractionSign {
   duochromeRed(
-    'en la duocromática se vio más nítido el lado rojo de forma '
-    'constante',
+    'en el balance de enfoque de cerca (experimental) se vio más nítido el '
+    'lado rojo de forma constante',
   ),
   duochromeGreen(
-    'en la duocromática se vio más nítido el lado verde de forma '
-    'constante',
+    'en el balance de enfoque de cerca (experimental) se vio más nítido el '
+    'lado verde de forma constante',
   ),
-  dialLine('en el dial se eligió de forma constante una misma línea');
+  dialLine(
+    'en el dial se eligió de forma constante un mismo grupo de líneas, una '
+    'señal de astigmatismo moderado o alto',
+  );
 
   const RefractionSign(this.label);
   final String label;
@@ -214,7 +221,10 @@ Interpretation interpret(SessionResult s) {
       'El suavizado de la pantalla puede favorecer las líneas horizontales y '
           'verticales del dial.',
       'El dial y la duocromática no están validados en pantalla: son datos '
-          'orientativos y no cambian la recomendación.',
+          'orientativos y no cambian la recomendación. Sin lentes de niebla '
+          'y a 40 cm, el dial solo puede señalar un astigmatismo moderado o '
+          'alto, sin medir el eje, y el balance de enfoque de cerca (rojo y '
+          'verde) es experimental.',
       'El cuestionario de síntomas (CVS-Q) se validó en trabajadores que '
           'usan computadora; aquí se aplica a estudiantes y a cualquier '
           'pantalla, con una traducción propia de los ítems. No cambia la '

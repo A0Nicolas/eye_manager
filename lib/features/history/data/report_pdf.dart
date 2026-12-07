@@ -96,7 +96,7 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
               for (final e in Eye.values) dialText(s.refraction[e]),
             ],
             [
-              'Duocromática',
+              duochromeLabel,
               for (final e in Eye.values) duochromeText(s.refraction[e]),
             ],
           ]),

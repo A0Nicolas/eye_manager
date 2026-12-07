@@ -71,26 +71,33 @@ String typeLabel(ColorType t) => switch (t) {
   ColorType.undetermined => 'Tipo no determinado',
 };
 
-/// Dial: meridiano de la línea más nítida si fue constante.
+/// Etiqueta de la duocromática en el resultado y el reporte.
+const duochromeLabel = 'Balance de enfoque de cerca (experimental)';
+
+/// Dial: señal de astigmatismo moderado o alto si se eligió de forma
+/// constante el mismo grupo (2 de 3 en ±15°). No se muestra el eje: en
+/// pantalla, sin niebla, no es fiable (Su et al. 2025); queda en el CSV.
 String dialText(RefractionResult? r) {
   if (r == null || r.dialMeridians.isEmpty) return 'No realizada';
   final n = r.dialMeridians.length;
   final c = r.dialConsistency;
-  if (r.axisDeg case final axis?) {
-    return 'Más nítida: línea de $axis° ($c de $n veces)';
+  if (r.axisDeg != null) {
+    return 'Señal de astigmatismo moderado o alto: mismo grupo $c de $n '
+        'veces';
   }
   final equal = r.dialMeridians.where((m) => m == null).length;
   if (n == 1) {
     return equal == 1
         ? 'Todas las líneas iguales (una sola respuesta)'
-        : 'Una línea más nítida (una sola respuesta)';
+        : 'Un grupo más negro (una sola respuesta)';
   }
   return equal >= dialSignalAgreement
       ? 'Todas las líneas iguales ($equal de $n veces)'
-      : 'Sin una línea constante';
+      : 'Sin un grupo constante';
 }
 
-/// Duocromática: color más nítido si fue constante.
+/// Duocromática (balance de enfoque de cerca, experimental): color más
+/// nítido si fue constante. Nunca cambia la recomendación.
 String duochromeText(RefractionResult? r) {
   if (r == null || r.duochromeAnswers.isEmpty) return 'No realizada';
   final n = r.duochromeAnswers.length;

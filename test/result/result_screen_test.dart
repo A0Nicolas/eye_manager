@@ -1,5 +1,7 @@
 import 'package:eye_manager/core/models.dart';
 import 'package:eye_manager/design/design.dart';
+import 'package:eye_manager/features/refraction/domain/refraction.dart';
+import 'package:eye_manager/features/result/domain/report_text.dart';
 import 'package:eye_manager/features/result/presentation/result_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,6 +66,28 @@ void main() {
     expect(snellen(104), '20/219');
   });
 
+  test('dial y balance de enfoque de cerca: textos sin eje', () {
+    RefractionResult r(List<int?> dial, List<DuochromeAnswer> duo) =>
+        refractionResult(Eye.right, dialMeridians: dial, duochromeAnswers: duo);
+    const red = DuochromeAnswer.red, eq = DuochromeAnswer.equal;
+    expect(
+      dialText(r([90, 100, null], [eq])),
+      'Señal de astigmatismo moderado o alto: mismo grupo 2 de 3 veces',
+    );
+    expect(dialText(r([90, 150, 30], [eq])), 'Sin un grupo constante');
+    expect(
+      dialText(r([null, null, 90], [eq])),
+      'Todas las líneas iguales (2 de 3 veces)',
+    );
+    expect(dialText(r([90], [eq])), 'Un grupo más negro (una sola respuesta)');
+    expect(dialText(null), 'No realizada');
+    expect(
+      duochromeText(r([null], [red, red, eq, red])),
+      'Más nítido en rojo (3 de 4 veces)',
+    );
+    expect(duochromeLabel, 'Balance de enfoque de cerca (experimental)');
+  });
+
   testWidgets('sin hallazgos', (tester) async {
     await pump(tester, session());
     for (final t in [
@@ -111,7 +135,8 @@ void main() {
       'Agudeza reducida',
       'Dato orientativo',
       'No cambia la recomendación',
-      'línea de 180° (3 de 3 veces)',
+      'Señal de astigmatismo moderado o alto: mismo grupo 3 de 3 veces',
+      'Balance de enfoque de cerca (experimental)',
       'Más nítido en rojo',
       'peor que 20/200',
       'Sospecha de dificultad rojo-verde',
@@ -121,13 +146,15 @@ void main() {
     }
     hasNot('sin hallazgos');
     hasNot('sospecha de miopía');
-    hasNot('astigmatismo');
+    // El eje no se muestra al usuario.
+    hasNot('180°');
   });
 
-  testWidgets('tipo no determinado y línea de 90°', (tester) async {
+  testWidgets('tipo no determinado y señal del dial sin eje', (tester) async {
     await pump(tester, session(centi: 20, dial: 6, correct: 5));
     has('Tipo no determinado');
-    has('línea de 90° (3 de 3 veces)');
+    has('Señal de astigmatismo moderado o alto: mismo grupo 3 de 3 veces');
+    hasNot('90°');
     has('20/32');
   });
 
@@ -170,7 +197,10 @@ void main() {
   ) async {
     await pump(tester, session(duo: DuochromeAnswer.green));
     has('Sin hallazgos en este tamizaje');
-    has('Dato orientativo: en la duocromática se vio más nítido el lado verde');
+    has(
+      'Dato orientativo: en el balance de enfoque de cerca (experimental) se '
+      'vio más nítido el lado verde',
+    );
     hasNot('conviene repetir');
     hasNot('aislado');
     hasNot('hipermetropía');

@@ -296,7 +296,7 @@ class _EyeCard extends StatelessWidget {
           Text('No cambian la recomendación.', style: AppText.caption),
           const SizedBox(height: AppSpacing.sm),
           _Datum('Dial de líneas', dialText(r)),
-          _Datum('Rojo y verde', duochromeText(r)),
+          _Datum(duochromeLabel, duochromeText(r)),
           if (signs != null) Text(signs, style: AppText.caption),
         ],
       ),
