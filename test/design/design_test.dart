@@ -518,4 +518,42 @@ void main() {
     await t.tap(find.text('Empezar'));
     expect(n, 1);
   });
+
+  // Hallazgo 3 (06/12/2026): en la Column con stretch de InstructionView el
+  // logo ocupaba todo el ancho y tapaba el título y la lista.
+  for (final size in const [Size(320, 568), Size(384, 853)]) {
+    for (final scale in _scales) {
+      testWidgets('BrandMark 72×72 en InstructionView $size x$scale', (
+        t,
+      ) async {
+        await _pump(
+          t,
+          InstructionView(
+            title: 'Antes de empezar',
+            step: FlowStep.questionnaire,
+            illustration: const BrandMark(),
+            points: const ['Primer punto', 'Segundo punto'],
+            primaryLabel: 'Empezar',
+            onPrimary: _noop,
+          ),
+          size: size,
+          scale: scale,
+        );
+        final paint = find.descendant(
+          of: find.byType(BrandMark),
+          matching: find.byType(CustomPaint),
+        );
+        final logo = t.getRect(paint);
+        expect(logo.size, const Size.square(72));
+        expect(logo.center.dx, closeTo(size.width / 2, 0.01));
+        final title = t.getRect(find.text('Antes de empezar'));
+        final first = t.getRect(find.text('Primer punto'));
+        expect(logo.overlaps(title), isFalse, reason: '$logo $title');
+        expect(logo.overlaps(first), isFalse, reason: '$logo $first');
+        expect(logo.top, greaterThanOrEqualTo(title.bottom));
+        expect(logo.bottom, lessThanOrEqualTo(first.top));
+        expect(t.takeException(), isNull);
+      });
+    }
+  }
 }

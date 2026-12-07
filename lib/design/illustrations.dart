@@ -574,10 +574,15 @@ class BrandMark extends StatelessWidget {
   final double size;
 
   @override
+  // Center con heightFactor 1: dentro de una Column con stretch, el
+  // SizedBox recibiría todo el ancho y el dibujo invadiría el título.
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _BrandPainter()),
+    child: Center(
+      heightFactor: 1,
+      child: SizedBox.square(
+        dimension: size,
+        child: CustomPaint(painter: _BrandPainter()),
+      ),
     ),
   );
 }
@@ -586,7 +591,8 @@ class _BrandPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final o = size.center(Offset.zero);
-    final d = size.width;
+    // El lado menor: el dibujo nunca sale de su caja aunque no sea cuadrada.
+    final d = size.shortestSide;
     canvas.drawArc(
       Rect.fromCircle(center: o, radius: d * 0.44),
       0.28,
