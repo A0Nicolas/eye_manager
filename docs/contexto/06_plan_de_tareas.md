@@ -72,3 +72,27 @@ Recorrer `docs/contexto/03` como lista de verificación: tiempos por etapa (medi
 - Exportar el CSV y llenar las columnas `clinico_*`.
 - Medidas para el informe: sensibilidad y especificidad de "derivar" frente al examen; Bland-Altman de LogMAR app vs. clínico; concordancia de color (kappa).
 - Pedir a 5 estudiantes que repitan la app el mismo día para estimar la variabilidad test-retest.
+
+---
+
+# Fase 2 (desde el 06/12/2026)
+
+Plan completo: `D:\LECTURA\FLUTTER01\documentacion\plan_fase2.md`. Hallazgos: `documentacion/hallazgos_2026-12-06.md`. Rama: `fase2-pruebas-login`. Los agentes de `.claude/agents/` trabajan cada uno en su worktree.
+
+| Tarea | Agente | Estado |
+| --- | --- | --- |
+| T11 Dial con tríos de líneas y tamaño por dpi; duocromática con anillos de 6/12, experimental | dev-refraccion | En curso |
+| T12 `DistanceGuard` en modo monocular: sin pausas falsas con el ojo tapado | dev-refraccion | En curso |
+| T13 Corregir el logo superpuesto (`BrandMark`) | dev-refraccion | En curso |
+| T14 Catálogo de láminas (transformación, desaparición, dígito oculto, tritán, clasificación) más CCT adaptativo de 3 ejes, con tipo y severidad | dev-color-vision | En curso |
+| T15 Login, registro, términos (LOPDP) y sincronización con la API | dev-auth-cliente | En curso |
+| T16 Backend FastAPI + PostgreSQL (`eye_manager_api`) | dev-backend-api | En curso |
+| T17 Integración: codec v5, resultado, PDF y CSV; revisor clínico y tester; APK en el teléfono R8YL51VSZ5K | principal | Pendiente |
+
+**Aceptación de la fase 2**:
+- `flutter analyze` y `flutter test` en verde.
+- `pytest` del backend en verde.
+- Registro → sesión → fila en `/admin/sessions.csv`.
+- En el teléfono: el dial y la duocromática se distinguen, no hay pausas falsas con el ojo tapado y el logo no se superpone.
+
+D-15 (T8), contraste (T7) y Amsler (T9) siguen pendientes.
