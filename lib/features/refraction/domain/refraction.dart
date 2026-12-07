@@ -8,6 +8,53 @@ library;
 import 'dart:math' as math;
 
 import '../../../core/models.dart';
+import '../../acuity/domain/acuity.dart' show testDistanceMm;
+
+/// Diseño de estímulos vigente (ver [RefractionResult.stimulusVersion]).
+const int refractionStimulusVersion = 2;
+
+/// Diámetro de las líneas del dial: unos 60 mm (8–9° a 40 cm). Regla propia
+/// del prototipo (investigacion_pruebas_validadas.md, sección A); el dial de
+/// 12 radios cada 30° es el de StatPearls NBK589695.
+const double dialDiameterMm = 60;
+
+/// Grosor de cada línea de un trío y del espacio entre ellas: 2,5 arcmin
+/// (≈0,29 mm a 40 cm). Los tríos de líneas paralelas son uno de los modelos
+/// de StatPearls NBK589695; el grosor de 2–3 arcmin es regla propia del
+/// prototipo. Su et al. 2025 (Front Bioeng Biotechnol 13:1678800) muestra
+/// que en pantalla, sin niebla, el eje no es fiable: solo se informa una
+/// señal de astigmatismo moderado o alto.
+const double dialLineArcmin = 2.5;
+
+/// Radio del disco central vacío, como fracción del radio del dial. Regla
+/// propia del prototipo.
+const double dialCenterFraction = 0.2;
+
+/// Filas de anillos de la duocromática, en centésimas de LogMAR: 0,30
+/// (10′, 6/12) y 0,20 (8′). Con anillos grandes no se percibe el intervalo
+/// de ≈0,50 D (EyeWiki, Duochrome Test); el tamaño es regla propia del
+/// prototipo (investigación, sección B).
+const duoRowsCenti = [30, 20];
+
+/// Milímetros que subtienden [arcmin] minutos de arco a 40 cm.
+double arcminToMm(double arcmin) =>
+    2 * testDistanceMm * math.tan(arcmin / 60 * math.pi / 180 / 2);
+
+/// Minutos de arco a 40 cm que subtienden [mm] milímetros.
+double mmToArcmin(double mm) =>
+    2 * math.atan(mm / 2 / testDistanceMm) * 180 / math.pi * 60;
+
+/// Píxeles físicos de [mm] milímetros con [dpi].
+double mmToPx(double mm, double dpi) => mm * dpi / 25.4;
+
+/// Grosor de cada línea del dial en píxeles físicos enteros (al menos 1),
+/// para que todas se dibujen con el mismo borde.
+int dialLineWidthPx(double dpi) =>
+    math.max(1, mmToPx(arcminToMm(dialLineArcmin), dpi).round());
+
+/// Grosor real de la línea tras redondear a píxeles, en arcmin.
+double drawnDialLineArcmin(double dpi) =>
+    mmToArcmin(dialLineWidthPx(dpi) * 25.4 / dpi);
 
 /// Líneas del dial por su hora menor, 1..6.
 const dialHours = [1, 2, 3, 4, 5, 6];
@@ -123,11 +170,15 @@ List<bool> duoRedOnLeft(math.Random random) {
   return [for (var i = 0; i < duoPresentations; i++) i.isEven == first];
 }
 
-/// Resultado de un ojo a partir de las respuestas crudas.
+/// Resultado de un ojo a partir de las respuestas crudas. [stimulusVersion],
+/// [dialLineArcmin] y [dialDiameterMm] describen los estímulos mostrados.
 RefractionResult refractionResult(
   Eye eye, {
   required List<int?> dialMeridians,
   required List<DuochromeAnswer> duochromeAnswers,
+  int stimulusVersion = refractionStimulusVersion,
+  double? dialLineArcmin,
+  double? dialDiameterMm,
 }) {
   final dial = analyzeDial(dialMeridians);
   final duo = analyzeDuochrome(duochromeAnswers);
@@ -139,5 +190,8 @@ RefractionResult refractionResult(
     duochromeAnswers: List.unmodifiable(duochromeAnswers),
     duochrome: duo.signal,
     duoConsistency: duo.consistency,
+    stimulusVersion: stimulusVersion,
+    dialLineArcmin: dialLineArcmin,
+    dialDiameterMm: dialDiameterMm,
   );
 }

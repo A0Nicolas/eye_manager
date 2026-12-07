@@ -8,6 +8,7 @@ import 'package:eye_manager/features/history/data/session_codec.dart';
 import 'package:eye_manager/features/history/data/session_csv.dart';
 import 'package:eye_manager/features/history/data/session_repository.dart';
 import 'package:eye_manager/features/interpretation/domain/interpretation.dart';
+import 'package:eye_manager/features/refraction/domain/refraction.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -209,6 +210,55 @@ void main() {
       expect(row['edad_rango'], '');
     });
 
+    test('refracción: campos opcionales del estímulo, misma versión', () {
+      expect(sessionSchemaVersion, 4);
+      final s = SessionResult(code: 'EM-R', date: DateTime(2026, 12, 7));
+      s.refraction[Eye.left] = refractionResult(
+        Eye.left,
+        dialMeridians: const [90, 95, null],
+        duochromeAnswers: const [DuochromeAnswer.equal],
+        dialLineArcmin: 2.6,
+        dialDiameterMm: 55.5,
+      );
+      final json = (jsonDecode(jsonEncode(sessionToJson(s))) as Map)
+          .cast<String, Object?>();
+      final r = sessionFromJson(json).refraction[Eye.left]!;
+      expect(r.stimulusVersion, refractionStimulusVersion);
+      expect(r.dialLineArcmin, 2.6);
+      expect(r.dialDiameterMm, 55.5);
+      expect(r.axisDeg, isNotNull);
+      // Un registro v4 anterior, sin los campos nuevos, se sigue leyendo.
+      final old = sessionFromJson({
+        'v': 4,
+        'code': 'EM-V4',
+        'date': '2026-12-05T10:00:00.000',
+        'requiredStages': ['calibration', 'acuity', 'refraction', 'color'],
+        'refraction': {
+          'right': {
+            'dialMeridians': [null, null, null],
+            'duochromeAnswers': ['red', 'red', 'red', 'green'],
+          },
+        },
+      }).refraction[Eye.right]!;
+      expect(old.stimulusVersion, 1);
+      expect((old.dialLineArcmin, old.dialDiameterMm), (null, null));
+      expect(old.duochrome, DuochromeAnswer.red);
+      // Enteros en el JSON también se leen como double.
+      final ints = sessionFromJson({
+        ...json,
+        'refraction': {
+          'left': {
+            'dialMeridians': [null],
+            'duochromeAnswers': ['equal'],
+            'stimulusVersion': 2,
+            'dialLineArcmin': 3,
+            'dialDiameterMm': 60,
+          },
+        },
+      }).refraction[Eye.left]!;
+      expect((ints.dialLineArcmin, ints.dialDiameterMm), (3.0, 60.0));
+    });
+
     test('v2: refracción de una sola respuesta', () {
       final s = sessionFromJson({
         'v': 2,
@@ -223,6 +273,7 @@ void main() {
       expect(r.dialMeridians, [90]);
       expect(r.duochromeAnswers, [DuochromeAnswer.green]);
       expect((r.axisDeg, r.duochrome), (null, null));
+      expect(r.stimulusVersion, 1);
     });
 
     test('desde JSON', () {

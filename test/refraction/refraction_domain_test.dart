@@ -8,6 +8,41 @@ const r = DuochromeAnswer.red, g = DuochromeAnswer.green;
 const e = DuochromeAnswer.equal;
 
 void main() {
+  group('tamaños físicos', () {
+    test('arcmin y mm a 40 cm', () {
+      // 1 arcmin ≈ 0,116 mm a 40 cm (investigación, equivalencias).
+      expect(arcminToMm(1), closeTo(0.1164, 1e-4));
+      expect(arcminToMm(dialLineArcmin), closeTo(0.291, 1e-3));
+      expect(mmToArcmin(arcminToMm(7.3)), closeTo(7.3, 1e-9));
+      expect(mmToPx(25.4, 300), 300);
+    });
+
+    test('grosor de línea del dial en píxeles enteros', () {
+      // Samsung SM A075M, unos 262 dpi: 0,29 mm ≈ 3 px.
+      for (final (dpi, px) in [
+        (100.0, 1),
+        (160.0, 2),
+        (262.0, 3),
+        (300.0, 3),
+        (420.0, 5),
+        (560.0, 6),
+      ]) {
+        expect(dialLineWidthPx(dpi), px, reason: '$dpi');
+        // El redondeo deja el grosor entre 2 y 3 arcmin desde 260 dpi.
+        if (dpi >= 260) {
+          expect(drawnDialLineArcmin(dpi), inInclusiveRange(2.0, 3.0));
+        }
+      }
+    });
+
+    test('constantes del diseño', () {
+      expect(refractionStimulusVersion, 2);
+      expect(dialDiameterMm, 60);
+      expect(dialCenterFraction, inExclusiveRange(0, 0.5));
+      expect(duoRowsCenti, [30, 20]);
+    });
+  });
+
   group('meridiano de la línea', () {
     test('sin girar: convención clínica 1..180', () {
       expect(

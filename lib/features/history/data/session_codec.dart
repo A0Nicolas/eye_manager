@@ -7,6 +7,10 @@
 /// - v1 (fase 1): agudeza en décimas y refracción con una sola respuesta.
 /// - v2 (T1): como v3, pero refracción con una sola respuesta.
 /// - v3 (T5): sin cuestionario.
+///
+/// La refracción admite campos opcionales (diseño de estímulos, grosor de
+/// línea y diámetro del dial) sin cambiar de versión: si faltan, el diseño
+/// es 1 y los tamaños null.
 library;
 
 import '../../../core/models.dart';
@@ -64,6 +68,10 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
       e.name: {
         'dialMeridians': r.dialMeridians,
         'duochromeAnswers': [for (final a in r.duochromeAnswers) a.name],
+        // Campos opcionales: al leer, si faltan, valen 1 y null.
+        'stimulusVersion': r.stimulusVersion,
+        'dialLineArcmin': r.dialLineArcmin,
+        'dialDiameterMm': r.dialDiameterMm,
       },
   },
   if (s.color case final c?)
@@ -193,6 +201,7 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
             duochromeAnswers: [
               DuochromeAnswer.values.byName(r['duochrome']! as String),
             ],
+            stimulusVersion: 1,
           )
         : refractionResult(
             eye,
@@ -203,6 +212,9 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
               for (final a in r['duochromeAnswers']! as List)
                 DuochromeAnswer.values.byName(a as String),
             ],
+            stimulusVersion: r['stimulusVersion'] as int? ?? 1,
+            dialLineArcmin: (r['dialLineArcmin'] as num?)?.toDouble(),
+            dialDiameterMm: (r['dialDiameterMm'] as num?)?.toDouble(),
           );
   }
   if (j['color'] case final Map<String, Object?> c) {

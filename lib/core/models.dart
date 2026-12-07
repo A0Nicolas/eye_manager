@@ -190,6 +190,9 @@ class RefractionResult {
     this.duochromeAnswers = const [],
     this.duochrome,
     this.duoConsistency = 0,
+    this.stimulusVersion = 1,
+    this.dialLineArcmin,
+    this.dialDiameterMm,
   });
   final Eye eye;
 
@@ -212,6 +215,19 @@ class RefractionResult {
 
   /// Mayor número de respuestas iguales de la duocromática, 0..4.
   final int duoConsistency;
+
+  /// Diseño de los estímulos: 1 = líneas únicas de 2 px y anillos grandes
+  /// (hasta el 06/12/2026); 2 = tríos de líneas y anillos de 10′ calculados
+  /// con el dpi. Los registros antiguos se leen como 1.
+  final int stimulusVersion;
+
+  /// Grosor real de cada línea del dial, en minutos de arco a 40 cm, tras
+  /// redondearlo a píxeles enteros; null = no se registró.
+  final double? dialLineArcmin;
+
+  /// Diámetro real de las líneas del dial en mm (menor que 60 si la pantalla
+  /// no alcanza); null = no se registró.
+  final double? dialDiameterMm;
 }
 
 enum ColorOutcome { normal, repeat, redGreenSuspect }
