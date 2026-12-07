@@ -58,11 +58,7 @@ class _ExamDriver {
 
 /// Observador ideal del CCT: acierta por encima de su umbral en cada eje y
 /// adivina (1 de 4) por debajo.
-CctResult _observe(
-  int seed,
-  Map<ConfusionAxis, int> thresholds, {
-  bool Function(CctTrial)? controlAnswer,
-}) {
+CctResult _observe(int seed, Map<ConfusionAxis, int> thresholds) {
   final random = math.Random(seed + 1000);
   final test = CctTest(math.Random(seed));
   var guard = 0;
