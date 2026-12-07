@@ -80,6 +80,19 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
       'total': c.total,
       'timeouts': c.timeouts,
       'type': c.type?.name,
+      // Desde la fase 2 (claves opcionales al leer; el formato sigue en v4).
+      'severity': c.severity?.name,
+      'outcome': c.outcome.name,
+      if (c.cct case final t?)
+        'cct': {'protan': t.protan, 'deutan': t.deutan, 'tritan': t.tritan},
+      if (c.cctType case final t?) 'cctType': t.name,
+      if (c.cct != null) 'cctControls': c.cctControls,
+      if (c.cct != null) 'cctControlsFailed': c.cctControlsFailed,
+      if (c.plateScores.isNotEmpty)
+        'plates': {
+          for (final MapEntry(key: g, value: v) in c.plateScores.entries)
+            g.name: [v.correct, v.total],
+        },
     },
 };
 
@@ -225,6 +238,36 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
       type: switch (c['type']) {
         final String t => ColorType.values.byName(t),
         _ => null,
+      },
+      severity: switch (c['severity']) {
+        final String t => ColorSeverity.values.byName(t),
+        _ => null,
+      },
+      outcome: switch (c['outcome']) {
+        final String t => ColorOutcome.values.byName(t),
+        _ => null,
+      },
+      cct: switch (c['cct']) {
+        {'protan': final int p, 'deutan': final int d, 'tritan': final int t} =>
+          CctThresholds(protan: p, deutan: d, tritan: t),
+        _ => null,
+      },
+      cctType: switch (c['cctType']) {
+        final String t => ColorType.values.byName(t),
+        _ => null,
+      },
+      cctControls: c['cctControls'] as int? ?? 0,
+      cctControlsFailed: c['cctControlsFailed'] as int? ?? 0,
+      plateScores: switch (c['plates']) {
+        final Map<String, Object?> m => {
+          for (final MapEntry(:key, :value) in m.entries)
+            if (value case [final int correct, final int total])
+              ColorPlateGroup.values.byName(key): (
+                correct: correct,
+                total: total,
+              ),
+        },
+        _ => const {},
       },
     );
   }

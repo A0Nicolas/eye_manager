@@ -230,9 +230,36 @@ class RefractionResult {
   final double? dialDiameterMm;
 }
 
-enum ColorOutcome { normal, repeat, redGreenSuspect }
+enum ColorOutcome { normal, repeat, redGreenSuspect, tritanSuspect }
 
 enum ColorType { protan, deutan, undetermined }
+
+/// Grado de la dificultad rojo-verde (regla propia, análoga al HRR).
+enum ColorSeverity { mild, moderate, strong }
+
+/// Tipos de lámina puntuable (features/color_vision/domain/plates.dart).
+enum ColorPlateGroup {
+  transformation,
+  vanishing,
+  hidden,
+  tritan,
+  classification,
+}
+
+/// Aciertos de un tipo de lámina.
+typedef PlateScore = ({int correct, int total});
+
+/// Umbrales de la prueba adaptativa estilo CCT, en u′v′ × 10⁻⁴.
+class CctThresholds {
+  const CctThresholds({
+    required this.protan,
+    required this.deutan,
+    required this.tritan,
+  });
+  final int protan;
+  final int deutan;
+  final int tritan;
+}
 
 class ColorResult {
   const ColorResult({
@@ -240,7 +267,16 @@ class ColorResult {
     this.total = 21,
     this.timeouts = 0,
     this.type,
-  });
+    this.severity,
+    ColorOutcome? outcome,
+    this.plateScores = const {},
+    this.cct,
+    this.cctType,
+    this.cctControls = 0,
+    this.cctControlsFailed = 0,
+  }) : _outcome = outcome; // ignore: prefer_initializing_formals
+
+  /// Láminas rojo-verde acertadas de [total] (sesiones v4: 21 láminas).
   final int correct;
   final int total;
   final int timeouts;
@@ -248,11 +284,30 @@ class ColorResult {
   /// Solo se asigna cuando hay sospecha rojo-verde.
   final ColorType? type;
 
-  ColorOutcome get outcome => correct >= 17
-      ? ColorOutcome.normal
-      : correct <= 13
-      ? ColorOutcome.redGreenSuspect
-      : ColorOutcome.repeat;
+  /// Solo se asigna cuando hay sospecha rojo-verde.
+  final ColorSeverity? severity;
+  final ColorOutcome? _outcome;
+
+  /// Aciertos por tipo de lámina; vacío en sesiones antiguas.
+  final Map<ColorPlateGroup, PlateScore> plateScores;
+
+  /// Umbrales de la prueba adaptativa; null si no se hizo (sesiones v4).
+  final CctThresholds? cct;
+
+  /// Tipo según la prueba adaptativa sola.
+  final ColorType? cctType;
+  final int cctControls;
+  final int cctControlsFailed;
+
+  /// Resultado guardado; las sesiones v4 no lo guardaban y se recalcula con
+  /// el corte 17/13 de 21 láminas (regla propia del prototipo).
+  ColorOutcome get outcome =>
+      _outcome ??
+      (correct >= 17
+          ? ColorOutcome.normal
+          : correct <= 13
+          ? ColorOutcome.redGreenSuspect
+          : ColorOutcome.repeat);
 }
 
 // Preguntas previas y CVS-Q (features/questionnaire/domain/cvsq.dart).

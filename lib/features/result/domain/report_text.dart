@@ -63,6 +63,13 @@ String colorHeadline(ColorFindings c) => switch (c.outcome) {
   ColorOutcome.normal => 'Visión del color normal',
   ColorOutcome.repeat => 'Conviene repetir la prueba de color',
   ColorOutcome.redGreenSuspect => 'Sospecha de dificultad rojo-verde',
+  ColorOutcome.tritanSuspect => 'Señal de dificultad azul-amarillo (tritán)',
+};
+
+String severityLabel(ColorSeverity s) => switch (s) {
+  ColorSeverity.mild => 'Grado orientativo: leve',
+  ColorSeverity.moderate => 'Grado orientativo: moderado',
+  ColorSeverity.strong => 'Grado orientativo: fuerte',
 };
 
 String typeLabel(ColorType t) => switch (t) {

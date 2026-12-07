@@ -89,11 +89,14 @@ class EyeFindings {
 }
 
 class ColorFindings {
-  const ColorFindings({required this.outcome, this.type});
+  const ColorFindings({required this.outcome, this.type, this.severity});
   final ColorOutcome outcome;
 
   /// No nulo solo con sospecha rojo-verde.
   final ColorType? type;
+
+  /// Solo con sospecha rojo-verde y si la prueba lo estimó.
+  final ColorSeverity? severity;
 }
 
 enum Recommendation { refer, repeat, noFindings }
@@ -169,6 +172,9 @@ Interpretation interpret(SessionResult s) {
           type: c.outcome == ColorOutcome.redGreenSuspect
               ? c.type ?? ColorType.undetermined
               : null,
+          severity: c.outcome == ColorOutcome.redGreenSuspect
+              ? c.severity
+              : null,
         );
   final invalid = _invalidReasons(s);
   final r = s.acuity[Eye.right], l = s.acuity[Eye.left];
@@ -179,7 +185,8 @@ Interpretation interpret(SessionResult s) {
   final refer =
       eyes.values.any((e) => e.needsReferral) ||
       (interocular ?? 0) >= Protocol.interocularCenti ||
-      color?.outcome == ColorOutcome.redGreenSuspect;
+      color?.outcome == ColorOutcome.redGreenSuspect ||
+      color?.outcome == ColorOutcome.tritanSuspect;
   final repeat =
       invalid.isNotEmpty ||
       reliability == Reliability.low ||

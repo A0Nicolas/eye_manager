@@ -258,6 +258,7 @@ class _SessionFlowState extends State<SessionFlow> {
           onExit: _exit,
         ),
         _Stage.color => ColorTestScreen(
+          dpi: _dpi,
           onExit: _exit,
           onDone: (r) {
             _session.color = r;

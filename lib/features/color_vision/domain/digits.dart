@@ -2,12 +2,14 @@ import 'dart:math' as math;
 
 typedef _Point = (double, double);
 
-const _halfStroke = 0.13;
+/// Semigrosor del trazo: unas 3 filas de puntos grandes por trazo, para que la
+/// cifra se lea entre el ruido de luminancia.
+const _halfStroke = 0.155;
 
 /// ¿(x, y) cae dentro del trazo del [digit]? Dígito propio centrado en el
-/// origen, con y hacia abajo, de ±0,55 de ancho por ±0,75 de alto.
+/// origen, con y hacia abajo, de unos ±0,56 de ancho por ±0,78 de alto.
 bool digitContains(int digit, double x, double y) {
-  if (x.abs() > 0.56 || y.abs() > 0.76) return false;
+  if (x.abs() > 0.6 || y.abs() > 0.8) return false;
   for (final line in _digits[digit]) {
     for (var i = 1; i < line.length; i++) {
       if (_distanceSquared(x, y, line[i - 1], line[i]) <=
@@ -18,6 +20,36 @@ bool digitContains(int digit, double x, double y) {
   }
   return false;
 }
+
+/// Escala y desplazamiento horizontal de cada cifra en un número de 2 cifras.
+const double twoDigitScale = 0.64;
+const double twoDigitOffset = 0.40;
+
+/// Posición de una cifra dentro de un número.
+enum DigitSlot { single, left, right }
+
+/// ¿(x, y) del disco unidad cae en la cifra [digit] colocada en [slot]?
+bool slotContains(int digit, DigitSlot slot, double x, double y) =>
+    switch (slot) {
+      DigitSlot.single => digitContains(digit, x, y),
+      DigitSlot.left => digitContains(
+        digit,
+        (x + twoDigitOffset) / twoDigitScale,
+        y / twoDigitScale,
+      ),
+      DigitSlot.right => digitContains(
+        digit,
+        (x - twoDigitOffset) / twoDigitScale,
+        y / twoDigitScale,
+      ),
+    };
+
+/// ¿(x, y) del disco unidad cae en el número [number] (0..99)? Las cifras de
+/// un número de 2 cifras van reducidas, a izquierda y derecha.
+bool numberContains(int number, double x, double y) => number < 10
+    ? slotContains(number, DigitSlot.single, x, y)
+    : slotContains(number ~/ 10, DigitSlot.left, x, y) ||
+          slotContains(number % 10, DigitSlot.right, x, y);
 
 double _distanceSquared(double x, double y, _Point a, _Point b) {
   final dx = b.$1 - a.$1;
@@ -57,9 +89,9 @@ final List<List<List<_Point>>> _digits = () {
   ];
   return [
     [_arc(0, 0, 0.37, 0.62, 0, 360)],
+    // Sin base: con el trazo grueso, la base lo confundía con el 2.
     [
-      [(-0.26, -0.38), (0.04, -0.62), (0.04, 0.62)],
-      [(-0.26, 0.62), (0.34, 0.62)],
+      [(-0.24, -0.36), (0.06, -0.62), (0.06, 0.62)],
     ],
     [
       [..._arc(0, -0.28, 0.36, 0.34, 190, 400), (-0.36, 0.62), (0.38, 0.62)],
@@ -81,7 +113,7 @@ final List<List<List<_Point>>> _digits = () {
     ],
     six,
     [
-      [(-0.36, -0.62), (0.36, -0.62), (-0.08, 0.62)],
+      [(-0.36, -0.62), (0.36, -0.62), (0.02, 0.0), (-0.08, 0.62)],
     ],
     [_arc(0, -0.32, 0.31, 0.30, 0, 360), _arc(0, 0.28, 0.37, 0.34, 0, 360)],
     [
