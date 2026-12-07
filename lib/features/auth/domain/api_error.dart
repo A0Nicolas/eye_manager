@@ -62,25 +62,25 @@ enum ApiErrorCode {
 
 /// Error de una llamada a la API.
 class ApiException implements Exception {
-  const ApiException(this.code, {String? message, this.status})
-    : _message = message;
+  const ApiException(this.code, {this.customMessage, this.status});
 
   final ApiErrorCode code;
-  final String? _message;
+
+  /// Texto que reemplaza al mensaje por defecto del código.
+  final String? customMessage;
 
   /// Código HTTP, si hubo respuesta.
   final int? status;
 
   /// Texto para el usuario, en español.
-  String get message => _message ?? code.defaultMessage;
+  String get message => customMessage ?? code.defaultMessage;
 
   /// Hay que volver a iniciar sesión.
   bool get needsLogin => code == ApiErrorCode.unauthorized;
 
   /// Falla transitoria: tiene sentido reintentar más tarde.
   bool get isTransient => switch (code) {
-    ApiErrorCode.network || ApiErrorCode.timeout || ApiErrorCode.server =>
-      true,
+    ApiErrorCode.network || ApiErrorCode.timeout || ApiErrorCode.server => true,
     _ => false,
   };
 
@@ -109,7 +109,9 @@ class ApiException implements Exception {
     return ApiException(
       code,
       status: status,
-      message: code == ApiErrorCode.validationError ? serverMessage : null,
+      customMessage: code == ApiErrorCode.validationError
+          ? serverMessage
+          : null,
     );
   }
 
