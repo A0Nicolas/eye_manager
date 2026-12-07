@@ -23,7 +23,7 @@ class _FakeMonitor extends DistanceMonitor {
     notifyListeners();
   }
 
-  /// Coherente con el estado: fuera de rango queda más allá de ±25 % (la
+  /// Coherente con el estado: fuera de rango queda más allá de ±15 % (la
   /// pantalla vigila en modo monocular).
   @override
   double? get distanceCm => switch (_status) {

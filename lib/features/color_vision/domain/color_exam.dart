@@ -26,8 +26,14 @@ abstract final class ColorProtocol {
   /// Láminas del cribado rojo-verde: todas menos las tritán.
   static const redGreenPlates = scoredPlates - tritanPlates;
 
-  /// 3 s por lámina, como en el manual de Ishihara (Kanehara).
+  /// 3 s de observación por lámina, como en el manual de Ishihara
+  /// (Kanehara), donde la respuesta es hablada.
   static const timeLimit = Duration(seconds: 3);
+
+  /// Tras ocultar la lámina, tiempo para terminar de escribir la respuesta:
+  /// escribir con el teclado tarda más que decirla. Regla propia del
+  /// prototipo.
+  static const answerGrace = Duration(seconds: 4);
 
   /// Corte rojo-verde: Ishihara puntúa 17 o más de 21 como normal y 13 o
   /// menos como deficiente (Kanehara). Aquí se adapta en proporción a 16
@@ -158,8 +164,10 @@ ColorResult colorResultOf(PlateSummary plates, CctResult? cct) {
   if (cct == null) {
     outcome = platesSuspect
         ? ColorOutcome.redGreenSuspect
+        // Sin prueba de anillos, fallar las láminas tritán (regla propia)
+        // no basta para derivar: se pide repetir.
         : plates.tritanSignal && plateVerdict == ColorOutcome.normal
-        ? ColorOutcome.tritanSuspect
+        ? ColorOutcome.repeat
         : plateVerdict;
   } else if (unreliable) {
     outcome = ColorOutcome.repeat;

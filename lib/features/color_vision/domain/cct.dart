@@ -139,7 +139,9 @@ abstract final class CctProtocol {
   static const double controlRate = 0.10;
 
   /// Límites normales Trivector: protán y deután < 100, tritán < 150
-  /// × 10⁻⁴ u′v′ (Regan 1994; Hasrod y Rubin 2019).
+  /// × 10⁻⁴ u′v′ (valores de los desarrolladores del CCT citados por Hasrod y
+  /// Rubin 2019; el método es de Regan 1994). Se obtuvieron en monitores
+  /// calibrados: en un teléfono son orientativos.
   static const int normalRedGreenLimit = 100;
   static const int normalTritanLimit = 150;
 
@@ -359,8 +361,8 @@ class CctResult {
       protan >= CctProtocol.normalRedGreenLimit ||
       deutan >= CctProtocol.normalRedGreenLimit;
 
-  /// Tritán > 150 × 10⁻⁴: señal tritán.
-  bool get tritanAbove => tritan > CctProtocol.normalTritanLimit;
+  /// Tritán ≥ 150 × 10⁻⁴ (fuera del rango normal < 150): señal tritán.
+  bool get tritanAbove => tritan >= CctProtocol.normalTritanLimit;
 
   /// Tipo por el eje rojo-verde con mayor umbral, si supera el límite y es
   /// ≥ 2 veces el otro; si supera el límite sin esa diferencia, sin tipificar.

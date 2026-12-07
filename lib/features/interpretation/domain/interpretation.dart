@@ -222,6 +222,11 @@ Interpretation interpret(SessionResult s) {
       'La diferencia entre ojos de 0,2 LogMAR como motivo de derivación es '
           'una regla de este prototipo.',
       'Las láminas de color son propias y sus umbrales no están validados.',
+      'La prueba de anillos de color imita el Cambridge Colour Test, pero no '
+          'está validada en teléfonos: sus límites vienen de monitores '
+          'calibrados y el grado es orientativo.',
+      'Con un ojo tapado, la cámara mide peor la distancia: la prueba solo se '
+          'pausa si te alejas más de un 15 % durante 3 segundos.',
       'En la prueba de color, la distancia y la luz solo se comprueban al '
           'empezar.',
       'El brillo se solicita al máximo, pero no se mide.',

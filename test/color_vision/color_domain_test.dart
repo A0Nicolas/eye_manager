@@ -806,7 +806,8 @@ void main() {
     test('clasificación por umbrales (casos a mano)', () {
       for (final (p, d, t, top, type, severity, tritan) in [
         (60, 70, 90, <ConfusionAxis>{}, null, null, false),
-        (99, 99, 150, <ConfusionAxis>{}, null, null, false),
+        (99, 99, 149, <ConfusionAxis>{}, null, null, false),
+        (99, 99, 150, <ConfusionAxis>{}, null, null, true),
         (
           100,
           40,

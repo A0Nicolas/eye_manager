@@ -23,7 +23,7 @@ class _FakeMonitor extends DistanceMonitor {
   }
 
   /// Distancia coherente con el estado: fuera de rango queda más allá de
-  /// ±25 % (la pantalla vigila en modo monocular). [cm] la fija a mano.
+  /// ±15 % (la pantalla vigila en modo monocular). [cm] la fija a mano.
   double? cm;
   @override
   double? get distanceCm =>
@@ -749,15 +749,15 @@ void main() {
   });
 
   // Hallazgo 5 (06/12/2026): con la mano delante de un ojo ML Kit estima mal
-  // la distancia. Dentro de ±25 % de 40 cm no pausa ni rechaza respuestas.
-  testWidgets('ojo tapado: fuera de rango dentro de ±25 % no pausa', (
+  // la distancia. Dentro de ±15 % de 40 cm no pausa ni rechaza respuestas.
+  testWidgets('ojo tapado: fuera de rango dentro de ±15 % no pausa', (
     tester,
   ) async {
     final h = await _pump(tester);
     await _toTest(tester, h);
     for (final (s, cm) in [
-      (DistanceStatus.tooFar, 48.0),
-      (DistanceStatus.tooClose, 32.0),
+      (DistanceStatus.tooFar, 45.0),
+      (DistanceStatus.tooClose, 35.0),
     ]) {
       h.monitor
         ..cm = cm

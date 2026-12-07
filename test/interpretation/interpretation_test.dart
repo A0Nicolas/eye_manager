@@ -267,9 +267,9 @@ void main() {
   });
 
   test('limitaciones', () {
-    expect(interpret(session()).limitations, hasLength(9));
+    expect(interpret(session()).limitations, hasLength(11));
     // Una señal orientativa no añade ni quita limitaciones.
-    expect(interpret(session(dial: 2)).limitations, hasLength(9));
+    expect(interpret(session(dial: 2)).limitations, hasLength(11));
     final text = interpret(session()).limitations.join(' ');
     expect(text, contains('la distancia y la luz solo se comprueban al'));
     expect(text, contains('pero no se mide'));
@@ -279,7 +279,7 @@ void main() {
     final noDemo = interpret(
       session(dial: 2, calibration: const CalibrationResult()),
     );
-    expect(noDemo.limitations, hasLength(9));
+    expect(noDemo.limitations, hasLength(11));
     expect(noDemo.showsClassification, isFalse);
   });
 

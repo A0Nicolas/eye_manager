@@ -192,8 +192,16 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     setState(() => _accepting = true);
     if (!_stage.timed) return;
     _startedAt += _sinceStart;
-    _timer = Timer(ColorProtocol.timeLimit, _expire);
+    _timer = Timer(ColorProtocol.timeLimit, _hidePlate);
     _ticker.start();
+  }
+
+  /// Fin de los 3 s de observación: se oculta la lámina y queda un margen
+  /// para terminar de escribir.
+  void _hidePlate() {
+    if (!mounted) return;
+    setState(() => _plate = null);
+    _timer = Timer(ColorProtocol.answerGrace, _expire);
   }
 
   /// Fin del tiempo: si escribió alguna cifra, cuenta como su respuesta.
@@ -220,7 +228,9 @@ class _ColorTestScreenState extends State<ColorTestScreen>
       _enter(_Stage.demoDone);
       return;
     }
-    final late = !force && _sinceStart >= ColorProtocol.timeLimit;
+    final late =
+        !force &&
+        _sinceStart >= ColorProtocol.timeLimit + ColorProtocol.answerGrace;
     if (expired || (late && _entry.isEmpty)) {
       _exam.timeout();
     } else {

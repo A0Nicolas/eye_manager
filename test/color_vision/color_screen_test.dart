@@ -312,8 +312,10 @@ void main() {
         await _digit(tester, spec.deutanLostDigit);
         partial++;
       }
-      await tester.pump(const Duration(seconds: 3));
+      // 3 s de lámina y luego el margen para escribir.
+      await tester.pump(ColorProtocol.timeLimit);
       expect(_plate, findsNothing);
+      await tester.pump(ColorProtocol.answerGrace);
     }
     await _doCct(tester, _normal);
     final r = _results.single;
@@ -380,7 +382,7 @@ void main() {
     await _show(tester);
     expect(_spec(tester).kind, PlateKind.demo);
     expect(_spec(tester).number, isNot(first.number));
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(ColorProtocol.timeLimit + ColorProtocol.answerGrace);
     expect(find.text('Demostración terminada'), findsOneWidget);
     await _press(tester, 'Comenzar las láminas');
     await _answerPlates(tester, (s) => s.normalAnswer);

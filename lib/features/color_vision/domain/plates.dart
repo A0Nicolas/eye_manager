@@ -45,8 +45,8 @@ const int secondFigure = 2;
 
 // --- Parámetros de color (Δu′v′) ----------------------------------------
 //
-// Límite normal Trivector: < 0,0100 protán y deután, < 0,0150 tritán (Regan
-// 1994; Hasrod y Rubin 2019). Los Δ de las láminas son varias veces ese
+// Límite normal Trivector: < 0,0100 protán y deután, < 0,0150 tritán
+// (citado por Hasrod y Rubin 2019; método de Regan 1994). Los Δ de las láminas son varias veces ese
 // límite, para que la visión normal las lea sin esfuerzo en 3 s. Los valores
 // concretos son regla propia del prototipo, comprobada con simulación.
 

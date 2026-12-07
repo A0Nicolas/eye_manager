@@ -51,9 +51,10 @@ class DistanceGuard with WidgetsBindingObserver {
   static const monocularPauseDelay = Duration(seconds: 3);
 
   /// Con un ojo tapado, desvío relativo de la distancia medida respecto de
-  /// [Protocol.targetDistanceCm] que cuenta como fuera de rango (±25 %, de
-  /// 30 a 50 cm a 40 cm). Regla propia del prototipo.
-  static const monocularTolerance = 0.25;
+  /// [Protocol.targetDistanceCm] que cuenta como fuera de rango (±15 %, de
+  /// 34 a 46 cm a 40 cm, unos ±0,07 LogMAR en el tamaño angular). Regla
+  /// propia del prototipo: equilibra pausas falsas y error de agudeza.
+  static const monocularTolerance = 0.15;
 
   /// Un ojo tapado: vigilancia tolerante (ver la clase).
   final bool monocular;
@@ -95,7 +96,7 @@ class DistanceGuard with WidgetsBindingObserver {
   }
 
   /// No se aceptan respuestas dadas fuera de rango. Con un ojo tapado, solo
-  /// se rechazan mientras la distancia medida está fuera de ±25 %.
+  /// se rechazan mientras la distancia medida está fuera de ±15 %.
   bool get acceptsAnswers =>
       demo || !(monocular ? _farOff : _excursion || _outOfRange);
 
@@ -133,7 +134,7 @@ class DistanceGuard with WidgetsBindingObserver {
     // Dos temporizadores: si la cámara alterna entre error e inicio, el
     // segundo no se reinicia y la prueba acaba pausándose.
     // Con un ojo tapado, la distancia tiene su propio temporizador, que se
-    // reinicia en cuanto vuelve a ±25 %, se pierde el rostro o falta medida.
+    // reinicia en cuanto vuelve a ±15 %, se pierde el rostro o falta medida.
     _badTimer = _run(
       _badTimer,
       !demo && (failed || (!monocular && _excursion)),

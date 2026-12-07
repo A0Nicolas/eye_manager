@@ -57,7 +57,7 @@ const _ms = Duration(milliseconds: 1);
 void main() {
   test('constantes del modo monocular', () {
     expect(DistanceGuard.monocularPauseDelay, const Duration(seconds: 3));
-    expect(DistanceGuard.monocularTolerance, 0.25);
+    expect(DistanceGuard.monocularTolerance, 0.15);
   });
 
   group('monocular', () {
@@ -79,9 +79,9 @@ void main() {
     });
 
     for (final (status, cm) in [
-      (DistanceStatus.tooFar, 50.1),
+      (DistanceStatus.tooFar, 46.1),
       (DistanceStatus.tooFar, 70.0),
-      (DistanceStatus.tooClose, 29.9),
+      (DistanceStatus.tooClose, 33.9),
       (DistanceStatus.tooClose, 15.0),
     ]) {
       testWidgets('$status a $cm cm durante 3 s pausa', (tester) async {
@@ -99,12 +99,12 @@ void main() {
     }
 
     for (final (status, cm) in [
-      (DistanceStatus.tooFar, 50.0),
       (DistanceStatus.tooFar, 46.0),
-      (DistanceStatus.tooClose, 30.0),
-      (DistanceStatus.tooClose, 33.0),
+      (DistanceStatus.tooFar, 44.0),
+      (DistanceStatus.tooClose, 34.0),
+      (DistanceStatus.tooClose, 36.0),
     ]) {
-      testWidgets('$status a $cm cm (dentro de ±25 %) no pausa', (
+      testWidgets('$status a $cm cm (dentro de ±15 %) no pausa', (
         tester,
       ) async {
         final h = _make(tester);
@@ -125,7 +125,7 @@ void main() {
       expect(h.pauses, isEmpty);
     });
 
-    testWidgets('el tiempo se reinicia al volver a ±25 %', (tester) async {
+    testWidgets('el tiempo se reinicia al volver a ±15 %', (tester) async {
       final h = _make(tester);
       h.monitor.set(DistanceStatus.tooFar, 60);
       await tester.pump(const Duration(milliseconds: 2900));
@@ -134,7 +134,7 @@ void main() {
       h.monitor.set(DistanceStatus.tooFar, 60);
       await tester.pump(const Duration(milliseconds: 2900));
       expect(h.pauses, isEmpty);
-      // De lejos a cerca, ambos fuera de ±25 %: el tiempo sigue corriendo.
+      // De lejos a cerca, ambos fuera de ±15 %: el tiempo sigue corriendo.
       h.monitor.set(DistanceStatus.tooClose, 20);
       await tester.pump(const Duration(milliseconds: 100));
       expect(h.pauses, [PauseCause.distance]);
