@@ -10,6 +10,29 @@ Lee en este orden antes de cambiar código:
 4. `docs/contexto/04_especificacion_pruebas.md`: algoritmo, parámetros y pruebas unitarias de cada test.
 5. `docs/contexto/05_reporte_resultados.md`: reglas de recomendación, confiabilidad, PDF y CSV.
 6. `docs/contexto/06_plan_de_tareas.md`: tareas en orden, con criterios de aceptación.
+7. `docs/contexto/07_login_api_privacidad.md`: cuenta, términos (LOPDP) y sincronización con la API.
+
+Documentación de fase 2, fuera del repositorio, en `D:\LECTURA\FLUTTER01\documentacion\`:
+
+| Archivo | Contenido |
+| --- | --- |
+| `hallazgos_2026-12-06.md` | Fallos vistos en el teléfono |
+| `investigacion_pruebas_validadas.md` | Fuentes del dial, la duocromática, el color (CCT, HRR, Ishihara) y la LOPDP |
+| `plan_fase2.md` | Plan de la fase 2 |
+| `api_contrato.md` | Contrato de la API: es la fuente de verdad para la app y el backend |
+
+## Subagentes (`.claude/agents/`)
+
+| Agente | Uso |
+| --- | --- |
+| `dev-color-vision` | Láminas y CCT |
+| `dev-refraccion` | Dial, duocromática y `DistanceGuard` con ojo tapado |
+| `dev-auth-cliente` | Login, términos y sincronización |
+| `dev-backend-api` | `D:\LECTURA\FLUTTER01\eye_manager_api` |
+| `revisor-clinico` | Fuentes y lenguaje; solo reporta |
+| `tester-flutter` | analyze, test, calibración intacta, APK; solo reporta |
+
+Úsalos para trabajo en paralelo (cada uno en su worktree) y pasa siempre el revisor y el tester antes de fusionar.
 
 ## Reglas que no se negocian
 
@@ -19,6 +42,8 @@ Lee en este orden antes de cambiar código:
 - El texto para el usuario va en español neutro, tuteando, sin lenguaje de diagnóstico ("sospecha", "señal", "conviene revisar").
 - No usar solo color para comunicar un estado: siempre icono + texto (los usuarios pueden tener daltonismo).
 - No copiar código GPL (FrACT10, QuickCSF) a la app: leer el algoritmo y reimplementarlo.
+- Las láminas de color nunca se llaman "Ishihara". El dial y la duocromática son orientativos y no cambian la recomendación.
+- Datos de salud = datos sensibles (LOPDP). Sin consentimiento explícito no se envía nada a la API. El token va solo en `flutter_secure_storage`.
 
 ## Comandos
 
@@ -27,7 +52,14 @@ flutter pub get
 flutter analyze          # debe quedar en "No issues found!"
 flutter test             # todas en verde (1.112 tras aplicar el parche de fase 1)
 dart format lib test
+
+# Teléfono de pruebas: Samsung SM A075M, Android 16
+flutter run -d R8YL51VSZ5K --dart-define=API_URL=http://<IP-PC>:8000
+flutter build apk --release --dart-define=API_URL=https://<api>
+flutter install -d R8YL51VSZ5K --release
 ```
+
+Sin `API_URL`, la app funciona solo en local, sin cuenta.
 
 Si una prueba falla, vuelve a correr solo ese archivo (`flutter test test/<ruta>`) mientras lo corriges.
 
