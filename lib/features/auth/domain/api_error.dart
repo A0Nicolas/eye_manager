@@ -84,10 +84,19 @@ class ApiException implements Exception {
     _ => false,
   };
 
+  /// Códigos cuyo texto del servidor es más preciso que el de la app:
+  /// `validation_error` dice qué campo falla y `terms_not_accepted` también
+  /// llega con una versión de términos vieja, con un mensaje que pide
+  /// actualizar la app (decisiones del servidor del 07/12/2026).
+  static const _serverWording = {
+    ApiErrorCode.validationError,
+    ApiErrorCode.termsNotAccepted,
+  };
+
   /// Convierte una respuesta de error `{"detail", "message"}`. Para los
-  /// códigos conocidos usa el texto propio de la app (tuteo, español
-  /// neutro); para `validation_error` prefiere el del servidor, que dice qué
-  /// campo falla.
+  /// demás códigos conocidos usa el texto propio de la app (tuteo, español
+  /// neutro). Los códigos extra del servidor (`method_not_allowed`, `error`)
+  /// y los desconocidos se tratan según el código HTTP.
   factory ApiException.fromResponse(int status, Object? body) {
     String? detail;
     String? serverMessage;
@@ -109,9 +118,7 @@ class ApiException implements Exception {
     return ApiException(
       code,
       status: status,
-      customMessage: code == ApiErrorCode.validationError
-          ? serverMessage
-          : null,
+      customMessage: _serverWording.contains(code) ? serverMessage : null,
     );
   }
 

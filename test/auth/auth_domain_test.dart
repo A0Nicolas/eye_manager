@@ -192,6 +192,41 @@ void main() {
       expect(e.message, 'La edad debe estar entre 16 y 99.');
     });
 
+    test('términos viejos: el mensaje del servidor pide actualizar', () {
+      final e = ApiException.fromResponse(422, {
+        'detail': 'terms_not_accepted',
+        'message': 'Actualiza la app para aceptar los términos vigentes.',
+      });
+      expect(e.code, ApiErrorCode.termsNotAccepted);
+      expect(e.message, contains('Actualiza la app'));
+      // Sin mensaje del servidor queda el propio.
+      expect(
+        ApiException.fromResponse(422, {
+          'detail': 'terms_not_accepted',
+        }).message,
+        ApiErrorCode.termsNotAccepted.defaultMessage,
+      );
+    });
+
+    test('códigos extra del servidor', () {
+      expect(
+        ApiException.fromResponse(405, {'detail': 'method_not_allowed'}).code,
+        ApiErrorCode.server,
+      );
+      expect(
+        ApiException.fromResponse(500, {'detail': 'error'}).code,
+        ApiErrorCode.server,
+      );
+      // El mensaje del servidor no reemplaza el de credenciales.
+      expect(
+        ApiException.fromResponse(401, {
+          'detail': 'invalid_credentials',
+          'message': 'x',
+        }).message,
+        ApiErrorCode.invalidCredentials.defaultMessage,
+      );
+    });
+
     test('sin cuerpo: se deduce del código HTTP', () {
       expect(
         ApiException.fromResponse(401, null).code,
