@@ -82,11 +82,15 @@ const double weakTritanDelta = 0.045;
 
 /// Clasificación: cada cifra va exactamente sobre la línea protán o la deután.
 /// Para el otro tipo queda un residuo de ≈ 0,28 Δ, que debe verse.
-const double classificationDelta = 0.085;
+const double classificationDelta = 0.075;
 
 /// Desaparición: vaivén pequeño por el eje tritán que oculta el residuo de la
 /// bisectriz rojo-verde.
 const double vanishingTritanJitter = 0.018;
+
+/// Tritán: vaivén pequeño por la bisectriz rojo-verde que oculta el residuo
+/// (< 0,001) entre la línea tritán del CCT y la de Brettel 1997.
+const double tritanRedGreenJitter = 0.004;
 
 /// Demostración: la cifra tiene esta fracción de la luminancia del fondo.
 const double demoLuminanceFactor = 0.42;
@@ -223,6 +227,7 @@ class PlateSpec {
         uv = shiftUv(uv, tritan, jitter * vanishingTritanJitter);
       case PlateKind.tritan:
         if (first) uv = shiftUv(uv, tritan, delta);
+        uv = shiftUv(uv, redGreenDirection, jitter * tritanRedGreenJitter);
       case PlateKind.transformation:
         uv = shiftUv(
           uv,
@@ -247,12 +252,28 @@ class PlateSpec {
         );
         if (first) uv = shiftUv(uv, tritan, delta);
       case PlateKind.classification:
-        if (first) uv = shiftUv(uv, ConfusionAxis.protan.direction, delta);
-        if (second) uv = shiftUv(uv, ConfusionAxis.deutan.direction, delta);
+        // A igual Y del CIE, el protán ve más oscura la cifra rojiza de su
+        // línea (y algo el deután la suya): se corrige Y para que el tipo
+        // que debe perderla la vea con la luminancia del fondo. La visión
+        // normal y el otro tipo deben leerla, así que el cambio no estorba.
+        if (first) {
+          uv = shiftUv(uv, ConfusionAxis.protan.direction, delta);
+          y *= equalLuminanceFactor(uv, Vision.protan);
+        }
+        if (second) {
+          uv = shiftUv(uv, ConfusionAxis.deutan.direction, delta);
+          y *= equalLuminanceFactor(uv, Vision.deutan);
+        }
     }
     return uvYToLinear(uv, y);
   }
 }
+
+/// Factor de Y que iguala, para [vision], la luminancia de [uv] con la del
+/// gris de fondo.
+double equalLuminanceFactor(Uv uv, Vision vision) =>
+    luminance(simulate(uvYToLinear(backgroundUv, 1), vision)) /
+    luminance(simulate(uvYToLinear(uv, 1), vision));
 
 /// Punto de la lámina, en coordenadas del disco unidad.
 class PlateDot {
