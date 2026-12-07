@@ -13,13 +13,16 @@ import 'package:eye_manager/features/calibration/presentation/distance_check_vie
 import 'package:eye_manager/features/color_vision/presentation/color_test_screen.dart';
 import 'package:eye_manager/features/refraction/domain/refraction.dart';
 import 'package:eye_manager/features/refraction/presentation/refraction_screen.dart';
+import 'package:eye_manager/features/auth/domain/api_error.dart';
 import 'package:eye_manager/features/history/data/session_repository.dart';
 import 'package:eye_manager/features/questionnaire/presentation/questionnaire_screen.dart';
 import 'package:eye_manager/features/result/presentation/result_screen.dart';
+import 'package:eye_manager/features/sync/data/sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../interpretation/session_fixture.dart' show questionnaire;
+import '../sync/sync_test.dart' show FakeUploader;
 
 class FakeDevice extends DeviceService {
   FakeDevice({this.dpi = 260.11});
@@ -82,6 +85,8 @@ void main() {
   Future<void> pumpFlow(
     WidgetTester tester, {
     SessionRepository? repository,
+    String? userId,
+    SyncService? sync,
   }) async {
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.devicePixelRatio = 1.875;
@@ -97,6 +102,8 @@ void main() {
                   device: device,
                   monitor: monitor,
                   repository: repository,
+                  userId: userId,
+                  sync: sync,
                 ),
               ),
             ),
@@ -241,6 +248,60 @@ void main() {
     expect(saved.single.code, s.code);
     await settle(tester);
     expect(find.textContaining('Guardado en el historial'), findsOneWidget);
+  });
+
+  for (final online in [true, false]) {
+    testWidgets('con cuenta, tras guardar intenta enviar (red: $online)', (
+      tester,
+    ) async {
+      final repo = MemorySessionRepository();
+      final server = FakeUploader();
+      if (!online) server.failWith = const ApiException(ApiErrorCode.network);
+      final sync = SyncService(
+        repository: repo,
+        uploader: server,
+        userId: () async => 'u1',
+      );
+      await pumpFlow(tester, repository: repo, userId: 'u1', sync: sync);
+      final s = await runTo(
+        tester,
+        calibration: const CalibrationResult(
+          distanceCm: 40,
+          lux: 300,
+          brightness: 1,
+        ),
+      );
+      await settle(tester);
+      final record = (await repo.records()).single;
+      expect(record.session.code, s.code);
+      expect(record.userId, 'u1');
+      expect(server.calls, 1);
+      expect(record.status, online ? SyncStatus.synced : SyncStatus.pending);
+      if (online) expect(server.received.keys, {s.code});
+      expect(find.textContaining('Guardado en el historial'), findsOneWidget);
+    });
+  }
+
+  testWidgets('sin cuenta no se envía aunque haya servicio', (tester) async {
+    final repo = MemorySessionRepository();
+    final server = FakeUploader();
+    final sync = SyncService(
+      repository: repo,
+      uploader: server,
+      userId: () async => 'u1',
+    );
+    await pumpFlow(tester, repository: repo, sync: sync);
+    await runTo(
+      tester,
+      calibration: const CalibrationResult(
+        distanceCm: 40,
+        lux: 300,
+        brightness: 1,
+      ),
+    );
+    await settle(tester);
+    expect(server.calls, 0);
+    expect((await repo.records()).single.status, SyncStatus.localOnly);
   });
 
   testWidgets('demo de extremo a extremo: no válido', (tester) async {

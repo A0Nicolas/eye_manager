@@ -16,6 +16,7 @@ import '../features/history/data/session_repository.dart';
 import '../features/questionnaire/presentation/questionnaire_screen.dart';
 import '../features/refraction/presentation/refraction_screen.dart';
 import '../features/result/presentation/result_screen.dart';
+import '../features/sync/data/sync_service.dart';
 
 /// Código anónimo: sin relación con datos personales.
 String newSessionCode([Random? random]) {
@@ -49,6 +50,8 @@ class SessionFlow extends StatefulWidget {
     this.monitor,
     this.repository,
     this.exporter,
+    this.userId,
+    this.sync,
   });
   final DeviceService device;
 
@@ -57,6 +60,14 @@ class SessionFlow extends StatefulWidget {
 
   /// null oculta el botón de compartir PDF.
   final ReportExporter? exporter;
+
+  /// Cuenta abierta: la sesión se guarda a su nombre. null = sin cuenta, la
+  /// sesión nunca se envía.
+  final String? userId;
+
+  /// Envío al servidor tras guardar; null = no se envía (sin cuenta, modo
+  /// demo o pruebas). Si falla, la sesión queda pendiente.
+  final SyncService? sync;
 
   /// Solo para pruebas.
   final DistanceMonitor? monitor;
@@ -124,11 +135,14 @@ class _SessionFlowState extends State<SessionFlow> {
     if (repo == null) return;
     setState(() => _saveState = SaveState.saving);
     try {
-      await repo.save(_session);
+      await repo.save(_session, userId: widget.userId);
       if (mounted) setState(() => _saveState = SaveState.saved);
     } catch (_) {
       if (mounted) setState(() => _saveState = SaveState.failed);
+      return;
     }
+    // Sin esperar: si no hay red, queda pendiente y se reintenta luego.
+    if (widget.userId != null) widget.sync?.syncSession(_session).ignore();
   }
 
   Future<void> _exit() async {
