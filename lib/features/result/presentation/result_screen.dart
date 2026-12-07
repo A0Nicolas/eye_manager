@@ -361,7 +361,7 @@ class _ColorCard extends StatelessWidget {
         : switch (f.outcome) {
             ColorOutcome.normal => (StatusKind.ok, 'Normal'),
             ColorOutcome.repeat => (StatusKind.info, 'Conviene repetir'),
-            ColorOutcome.redGreenSuspect => (
+            ColorOutcome.redGreenSuspect || ColorOutcome.tritanSuspect => (
               StatusKind.warning,
               'Conviene revisarlo',
             ),
@@ -379,6 +379,7 @@ class _ColorCard extends StatelessWidget {
               [
                 colorHeadline(f),
                 if (f.type case final type?) lowerFirst(typeLabel(type)),
+                if (f.severity case final s?) lowerFirst(severityLabel(s)),
               ].join('; '),
             ),
       child: Column(
@@ -388,6 +389,10 @@ class _ColorCard extends StatelessWidget {
           if (f.type case final type? when valid) ...[
             const SizedBox(height: AppSpacing.md),
             _Datum('Tipo orientativo', typeLabel(type)),
+          ],
+          if (f.severity case final s? when valid) ...[
+            const SizedBox(height: AppSpacing.md),
+            _Datum('Grado orientativo', severityLabel(s)),
           ],
           if (r.timeouts > 0) ...[
             const SizedBox(height: AppSpacing.md),

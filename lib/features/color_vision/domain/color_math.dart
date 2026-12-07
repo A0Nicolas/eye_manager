@@ -220,9 +220,8 @@ double maxDeltaAlong(Uv dir, List<double> luminances, [Uv? from]) =>
     _maxAlong(dir, luminances, from ?? backgroundUv);
 
 double _maxAlong(Uv dir, List<double> luminances, [Uv from = backgroundUv]) {
-  bool fits(double d) => luminances.every(
-    (y) => inGamut(uvYToLinear(shiftUv(from, dir, d), y)),
-  );
+  bool fits(double d) =>
+      luminances.every((y) => inGamut(uvYToLinear(shiftUv(from, dir, d), y)));
   if (!fits(0)) return 0;
   var lo = 0.0, hi = 0.5;
   for (var i = 0; i < 40; i++) {

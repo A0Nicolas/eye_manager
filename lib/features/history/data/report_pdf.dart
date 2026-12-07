@@ -118,6 +118,7 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
             ),
             if (i.color case final f?) _t(colorHeadline(f)),
             if (i.color?.type case final t?) _t(typeLabel(t)),
+            if (i.color?.severity case final sv?) _t(severityLabel(sv)),
           ] else
             _t('Prueba no realizada'),
           section('Síntomas al usar pantallas (CVS-Q)'),
