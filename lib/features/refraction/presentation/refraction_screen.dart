@@ -18,6 +18,7 @@ class RefractionScreen extends StatefulWidget {
   const RefractionScreen({
     super.key,
     required this.eye,
+    required this.dpi,
     required this.monitor,
     required this.demo,
     required this.distanceCheck,
@@ -32,6 +33,9 @@ class RefractionScreen extends StatefulWidget {
   final bool checkFirst;
   final Random? random;
   final Eye eye;
+
+  /// Puntos por pulgada reales: los estímulos tienen tamaño físico.
+  final double dpi;
   final DistanceMonitor monitor;
   final bool demo;
   final Widget Function(VoidCallback onReady) distanceCheck;
@@ -49,6 +53,9 @@ class _RefractionScreenState extends State<RefractionScreen> {
   late final _redOnLeft = duoRedOnLeft(_random);
   final _dialMeridians = <int?>[];
   final _duoAnswers = <DuochromeAnswer>[];
+
+  /// Diámetro de las líneas del último dial mostrado, en mm.
+  double? _dialMm;
 
   /// Blanco breve entre presentaciones para que se note el cambio.
   bool _blank = false;
@@ -151,6 +158,8 @@ class _RefractionScreenState extends State<RefractionScreen> {
         widget.eye,
         dialMeridians: _dialMeridians,
         duochromeAnswers: _duoAnswers,
+        dialLineArcmin: drawnDialLineArcmin(widget.dpi),
+        dialDiameterMm: _dialMm,
       ),
     );
   }
@@ -167,8 +176,10 @@ class _RefractionScreenState extends State<RefractionScreen> {
       illustration: const DialIllustration(),
       badge: EyeBadge(eye: widget.eye),
       points: const [
-        'Verás líneas numeradas como un reloj. Mira el centro.',
-        'Elige la línea que veas más negra y nítida, o «Todas iguales».',
+        'Verás 12 grupos de tres líneas finas, numerados como un reloj. '
+            'Mira el círculo blanco del centro.',
+        'Lo normal es verlas todas iguales. Si un grupo se ve más negro o '
+            'nítido, elígelo; si no, toca «Todas iguales».',
         'Se repite 3 veces con el dial un poco girado.',
       ],
       primaryLabel: 'Ver las líneas',
@@ -178,17 +189,31 @@ class _RefractionScreenState extends State<RefractionScreen> {
     _Stage.dial => _testScreen(
       question:
           'Dial ${min(_dialMeridians.length + 1, _rotations.length)} de '
-          '${_rotations.length}. ¿Qué línea ves más nítida?',
+          '${_rotations.length}. ¿Qué grupo ves más negro?',
       stimulus: LayoutBuilder(
-        builder: (context, box) => SizedBox.square(
-          dimension: min(
+        builder: (context, box) {
+          final side = min(
             _stimulusSide(context),
             min(box.maxWidth, box.maxHeight),
-          ),
-          child: _blank || _dialMeridians.length >= _rotations.length
-              ? null
-              : AstigmaticDial(rotationDeg: _rotations[_dialMeridians.length]),
-        ),
+          );
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          // Se registra el diámetro real: en pantallas pequeñas no llega a
+          // 60 mm.
+          _dialMm =
+              AstigmaticDial.diameter(side, widget.dpi, dpr) *
+              dpr /
+              widget.dpi *
+              25.4;
+          return SizedBox.square(
+            dimension: side,
+            child: _blank || _dialMeridians.length >= _rotations.length
+                ? null
+                : AstigmaticDial(
+                    dpi: widget.dpi,
+                    rotationDeg: _rotations[_dialMeridians.length],
+                  ),
+          );
+        },
       ),
       answers: [
         _button('Todas iguales', () => _answerDial(null)),
@@ -205,10 +230,12 @@ class _RefractionScreenState extends State<RefractionScreen> {
       illustration: const DuochromeIllustration(),
       badge: EyeBadge(eye: widget.eye),
       points: const [
-        'Verás los mismos anillos negros sobre rojo y sobre verde.',
-        'Elige el color donde los anillos se ven más nítidos, no el más '
-            'brillante. Si no notas diferencia, toca «Iguales».',
-        'Se repite 4 veces y los colores cambian de lado.',
+        'Verás los mismos anillos negros pequeños sobre rojo y sobre verde.',
+        'Lo normal es verlos igual de nítidos: en ese caso toca «Iguales». '
+            'Elige un color solo si allí se ven más nítidos, no más '
+            'brillantes.',
+        'Se repite 4 veces y los colores cambian de lado. Es una prueba '
+            'experimental.',
       ],
       primaryLabel: 'Ver los anillos',
       onPrimary: () => _tapTo(_Stage.duoIntro, _Stage.duo),
@@ -221,7 +248,9 @@ class _RefractionScreenState extends State<RefractionScreen> {
       stimulus: Builder(
         builder: (context) => SizedBox(
           height: _stimulusSide(context),
-          child: _blank ? null : DuochromePanel(redOnLeft: _redLeft),
+          child: _blank
+              ? null
+              : DuochromePanel(dpi: widget.dpi, redOnLeft: _redLeft),
         ),
       ),
       top: Row(

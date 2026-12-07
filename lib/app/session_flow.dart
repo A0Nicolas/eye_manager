@@ -165,6 +165,7 @@ class _SessionFlowState extends State<SessionFlow> {
 
   Widget _refraction(Eye eye, _Stage next) => RefractionScreen(
     eye: eye,
+    dpi: _dpi!,
     monitor: _monitor,
     demo: _demo,
     distanceCheck: (ready) => _check(eye, FlowStep.refraction, ready),

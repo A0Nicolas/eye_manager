@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:eye_manager/core/distance.dart';
 import 'package:eye_manager/core/models.dart';
 import 'package:eye_manager/design/design.dart';
+import 'package:eye_manager/features/acuity/domain/acuity.dart';
 import 'package:eye_manager/features/acuity/presentation/landolt_c.dart';
 import 'package:eye_manager/features/refraction/domain/refraction.dart';
 import 'package:eye_manager/features/refraction/presentation/refraction_screen.dart';
@@ -38,6 +39,10 @@ class _FakeMonitor extends DistanceMonitor {
 }
 
 const _seed = 5;
+const _dpr = 1.875;
+
+/// Unos 260 dpi, como el teléfono de pruebas.
+const _dpi = 260.11;
 
 /// Rotaciones y lados del rojo que usará la pantalla con [_seed].
 ({List<int> rotations, List<bool> redLeft}) _plan() {
@@ -65,6 +70,7 @@ Future<List<RefractionResult>> _pump(
       theme: buildAppTheme(),
       home: RefractionScreen(
         eye: Eye.left,
+        dpi: _dpi,
         monitor: monitor ?? _FakeMonitor(),
         demo: demo,
         checkFirst: checkFirst,
@@ -125,11 +131,16 @@ void main() {
     ]);
   });
 
-  test('rojo y verde puros de luminancia parecida', () {
+  test('rojo y verde oscuros de luminancia sRGB parecida', () {
+    expect(duochromeRed, const Color(0xFFB00000));
+    expect(duochromeRed.computeLuminance(), closeTo(0.0923, 1e-4));
+    expect(duochromeGreen.computeLuminance(), closeTo(0.0931, 1e-4));
     expect(
       duochromeRed.computeLuminance(),
       closeTo(duochromeGreen.computeLuminance(), 0.002),
     );
+    // El #00A000 de la investigación casi triplica la luminancia del rojo.
+    expect(const Color(0xFF00A000).computeLuminance(), closeTo(0.2514, 1e-4));
     expect((duochromeRed.g, duochromeRed.b), (0, 0));
     expect((duochromeGreen.r, duochromeGreen.b), (0, 0));
   });
@@ -142,7 +153,7 @@ void main() {
     await _toDial(tester);
     for (var i = 0; i < 3; i++) {
       expect(
-        find.text(_header('Dial ${i + 1} de 3. ¿Qué línea ves más nítida?')),
+        find.text(_header('Dial ${i + 1} de 3. ¿Qué grupo ves más negro?')),
         findsOneWidget,
       );
       expect(
@@ -169,6 +180,10 @@ void main() {
     }
     final r = results.single;
     expect(r.eye, Eye.left);
+    expect(r.stimulusVersion, refractionStimulusVersion);
+    expect(r.dialLineArcmin, closeTo(drawnDialLineArcmin(_dpi), 1e-9));
+    // En 384×853 a 260 dpi el ancho limita las líneas a unos 55,7 mm.
+    expect(r.dialDiameterMm, closeTo(55.66, 0.01));
     expect(r.dialMeridians, [
       dialMeridianDeg(3, plan.rotations[0]),
       dialMeridianDeg(3, plan.rotations[1]),
@@ -285,7 +300,7 @@ void main() {
           panels.add(tester.getSize(panel));
           cs.add(
             [
-              for (var k = 0; k < 16; k++)
+              for (var k = 0; k < 12; k++)
                 tester
                     .getRect(find.byType(LandoltC).at(k))
                     .width
@@ -529,51 +544,80 @@ void main() {
     }))!;
   }
 
-  testWidgets('dial centrado en un píxel: vertical = horizontal', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1.875;
-    addTearDown(tester.view.reset);
-    for (final d in const [Offset(0, 0), Offset(3.1, 7.4), Offset(5.3, 2.2)]) {
-      late ui.Image image;
-      final data = await render(
-        tester,
-        Align(
-          alignment: Alignment.topLeft,
-          child: Padding(
-            padding: EdgeInsets.only(left: d.dx, top: d.dy),
-            child: const SizedBox.square(
-              dimension: 200,
-              child: AstigmaticDial(),
-            ),
-          ),
-        ),
-        (i) => image = i,
-      );
-      int lum(int x, int y) => data.getUint8((y * image.width + x) * 4);
-      final c = tester.getCenter(find.byType(AstigmaticDial)) * 1.875;
-      final cx = (c.dx - 0.5).round(), cy = (c.dy - 0.5).round();
-      for (var k = -6; k <= 6; k++) {
-        final profile = [
-          lum(cx + k, cy - 60),
-          lum(cx + k, cy + 60),
-          lum(cx - 60, cy + k),
-          lum(cx + 60, cy + k),
-        ];
-        for (final v in profile) {
-          expect(v, closeTo(profile.first, 3), reason: '$d $k $profile');
-        }
-        if (k.abs() <= 1) expect(profile.first, lessThan(10));
-        if (k.abs() >= 3) expect(profile.first, 255);
-      }
-      image.dispose();
-    }
-  });
+  /// Centro del dial en píxeles físicos, como lo ajusta el pintor.
+  Offset snappedCenter(WidgetTester tester, double dpi) {
+    final c = tester.getCenter(find.byType(AstigmaticDial)) * _dpr;
+    double snap(double v) => (v - 0.5).round() + 0.5;
+    final even = dialLineWidthPx(dpi).isEven ? 0.5 : 0.0;
+    return Offset(snap(c.dx) + even, snap(c.dy) + even);
+  }
 
-  testWidgets('el dial girado dibuja cada línea en su meridiano', (
+  // Hallazgo 1 (06/12/2026): líneas únicas de 2 px que no se distinguían.
+  for (final dpi in [_dpi, 350.0]) {
+    testWidgets(
+      'tríos centrados en un píxel: vertical = horizontal ($dpi dpi)',
+      (tester) async {
+        tester.view.devicePixelRatio = _dpr;
+        addTearDown(tester.view.reset);
+        final w = dialLineWidthPx(dpi);
+        expect(w, dpi == _dpi ? 3 : 4);
+        for (final d in const [
+          Offset(0, 0),
+          Offset(3.1, 7.4),
+          Offset(5.3, 2.2),
+        ]) {
+          late ui.Image image;
+          final data = await render(
+            tester,
+            Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: EdgeInsets.only(left: d.dx, top: d.dy),
+                child: SizedBox.square(
+                  dimension: 300,
+                  child: AstigmaticDial(dpi: dpi),
+                ),
+              ),
+            ),
+            (i) => image = i,
+          );
+          int lum(int x, int y) => data.getUint8((y * image.width + x) * 4);
+          final c = snappedCenter(tester, dpi);
+          final r = AstigmaticDial.diameter(300, dpi, _dpr) * _dpr / 2 * 0.6;
+          // Tres líneas de w píxeles separadas por w: centros en 0 y ±2w.
+          for (var i = -4 * w; i <= 4 * w; i++) {
+            // Posición del centro del píxel respecto del centro del trío.
+            final t = i + (w.isEven ? 0.5 : 0.0);
+            final dist = [
+              for (final k in [-2 * w, 0, 2 * w]) (t - k).abs(),
+            ].reduce(min);
+            final profile = [
+              lum((c.dx + t - 0.5).round(), (c.dy - r).round()),
+              lum((c.dx + t - 0.5).round(), (c.dy + r).round()),
+              lum((c.dx - r).round(), (c.dy + t - 0.5).round()),
+              lum((c.dx + r).round(), (c.dy + t - 0.5).round()),
+            ];
+            final reason = '$dpi $d $i $profile';
+            if (dist < w / 2) {
+              for (final v in profile) {
+                expect(v, lessThan(20), reason: reason);
+              }
+            } else {
+              for (final v in profile) {
+                expect(v, greaterThan(235), reason: reason);
+              }
+            }
+          }
+          image.dispose();
+        }
+      },
+    );
+  }
+
+  testWidgets('el dial girado dibuja cada trío en su meridiano', (
     tester,
   ) async {
-    tester.view.devicePixelRatio = 1.875;
+    tester.view.devicePixelRatio = _dpr;
     addTearDown(tester.view.reset);
     for (final rot in dialRotationsDeg) {
       late ui.Image image;
@@ -582,21 +626,21 @@ void main() {
         Center(
           child: SizedBox.square(
             dimension: 240,
-            child: AstigmaticDial(rotationDeg: rot),
+            child: AstigmaticDial(dpi: _dpi, rotationDeg: rot),
           ),
         ),
         (i) => image = i,
       );
       int lum(Offset p) =>
           data.getUint8((p.dy.round() * image.width + p.dx.round()) * 4);
-      final c = tester.getCenter(find.byType(AstigmaticDial)) * 1.875;
+      final c = snappedCenter(tester, _dpi) - const Offset(0.5, 0.5);
       for (final h in dialHours) {
         // Meridiano clínico: 0° a la derecha, antihorario (y hacia arriba).
         final a = dialMeridianDeg(h, rot) * pi / 180;
         final dir = Offset(cos(a), -sin(a));
         expect(lum(c + dir * 120), lessThan(60), reason: 'rot $rot hora $h');
         expect(lum(c - dir * 120), lessThan(60), reason: 'rot $rot hora $h');
-        // A 15° de la línea no hay tinta.
+        // A 15° del trío no hay tinta.
         final b = a + 15 * pi / 180;
         expect(lum(c + Offset(cos(b), -sin(b)) * 120), 255);
       }
@@ -604,7 +648,75 @@ void main() {
     }
   });
 
-  testWidgets('las dos mitades tienen los mismos anillos y alturas', (
+  testWidgets('disco central vacío', (tester) async {
+    tester.view.devicePixelRatio = _dpr;
+    addTearDown(tester.view.reset);
+    late ui.Image image;
+    final data = await render(
+      tester,
+      const Center(
+        child: SizedBox.square(
+          dimension: 360,
+          child: AstigmaticDial(dpi: _dpi),
+        ),
+      ),
+      (i) => image = i,
+    );
+    int lum(Offset p) =>
+        data.getUint8((p.dy.round() * image.width + p.dx.round()) * 4);
+    final c = snappedCenter(tester, _dpi) - const Offset(0.5, 0.5);
+    final inner =
+        AstigmaticDial.diameter(360, _dpi, _dpr) *
+        _dpr /
+        2 *
+        dialCenterFraction;
+    for (final f in [0.0, 0.4, 0.8]) {
+      for (var deg = 0; deg < 360; deg += 5) {
+        final a = deg * pi / 180;
+        expect(
+          lum(c + Offset(cos(a), sin(a)) * inner * f),
+          255,
+          reason: '$f $deg',
+        );
+      }
+    }
+    image.dispose();
+  });
+
+  test('diámetro físico de 60 mm, limitado por la pantalla', () {
+    double mm(double side, double dpi) =>
+        AstigmaticDial.diameter(side, dpi, _dpr) * _dpr / dpi * 25.4;
+    for (final dpi in [_dpi, 320.0, 420.0]) {
+      expect(mm(1000, dpi), closeTo(dialDiameterMm, 1e-9), reason: '$dpi');
+    }
+    // Sin sitio: lo que deja el margen de los números.
+    expect(
+      AstigmaticDial.diameter(200, _dpi, _dpr),
+      200 - 2 * AstigmaticDial.labelMargin,
+    );
+    expect(AstigmaticDial.diameter(10, _dpi, _dpr), 0);
+  });
+
+  testWidgets('en 320×568 el dial registra su diámetro real', (tester) async {
+    final results = await _pump(tester, size: const Size(320, 568));
+    await _toDial(tester);
+    final side = tester.getSize(find.byType(AstigmaticDial)).width;
+    await _dials(tester, ['1-7', '1-7', '1-7']);
+    for (var i = 0; i < 4; i++) {
+      await _tap(tester, 'Iguales');
+    }
+    final r = results.single;
+    expect(
+      r.dialDiameterMm,
+      closeTo(
+        AstigmaticDial.diameter(side, _dpi, _dpr) * _dpr / _dpi * 25.4,
+        1e-6,
+      ),
+    );
+    expect(r.dialDiameterMm, lessThan(dialDiameterMm));
+  });
+
+  testWidgets('las dos mitades tienen los mismos anillos de 10′ y 8′', (
     tester,
   ) async {
     await _pump(tester);
@@ -612,21 +724,48 @@ void main() {
     await _dials(tester, ['1-7', '1-7', '1-7']);
     for (var p = 0; p < 2; p++) {
       final all = find.byType(LandoltC);
-      expect(all, findsNWidgets(16));
-      for (var i = 0; i < 8; i++) {
+      expect(all, findsNWidgets(12));
+      for (var i = 0; i < 6; i++) {
         final a = tester.widget<LandoltC>(all.at(i));
-        final b = tester.widget<LandoltC>(all.at(i + 8));
+        final b = tester.widget<LandoltC>(all.at(i + 6));
         expect((a.diameterPx, a.orientation), (b.diameterPx, b.orientation));
+        // Primera fila LogMAR 0,30 (10′, 6/12) y segunda 0,20.
+        final centi = duoRowsCenti[i ~/ 3];
+        expect(a.diameterPx, optotypeDiameterPxCenti(centi, _dpi));
         expect(
-          tester.getSize(all.at(i)).width * 1.875,
+          tester.getSize(all.at(i)).width * _dpr,
           closeTo(a.diameterPx, 1e-6),
         );
         expect(
           tester.getCenter(all.at(i)).dy,
-          closeTo(tester.getCenter(all.at(i + 8)).dy, 1e-6),
+          closeTo(tester.getCenter(all.at(i + 6)).dy, 1e-6),
         );
       }
+      // 10′ a 40 cm ≈ 1,16 mm.
+      expect(
+        optotypeDiameterPxCenti(30, _dpi) / _dpi * 25.4,
+        closeTo(1.16, 0.01),
+      );
       await _tap(tester, 'Iguales');
     }
+  });
+
+  testWidgets('instrucciones: lo normal es verlos iguales', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'LISTO');
+    expect(
+      find.textContaining('Lo normal es verlas todas iguales'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('más negro o nítido, elígelo'), findsOneWidget);
+    await _tap(tester, 'Ver las líneas');
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, 'Todas iguales');
+    }
+    expect(
+      find.textContaining('Lo normal es verlos igual de nítidos'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('experimental'), findsOneWidget);
   });
 }
