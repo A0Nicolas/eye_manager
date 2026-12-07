@@ -22,8 +22,15 @@ class _FakeMonitor extends DistanceMonitor {
     notifyListeners();
   }
 
+  /// Coherente con el estado: fuera de rango queda más allá de ±25 % (la
+  /// pantalla vigila en modo monocular).
   @override
-  double? get distanceCm => 40;
+  double? get distanceCm => switch (_status) {
+    DistanceStatus.ok => 40,
+    DistanceStatus.tooFar => 60,
+    DistanceStatus.tooClose => 20,
+    _ => null,
+  };
   @override
   Future<void> start() async {}
   @override
@@ -332,8 +339,9 @@ void main() {
         : find.byType(AstigmaticDial);
     final counter = duo ? 'Rojo y verde 2 de 4' : 'Dial 2 de 3';
     for (final (status, ms) in [
-      (DistanceStatus.tooClose, 800),
-      (DistanceStatus.tooFar, 800),
+      // Con un ojo tapado, fuera de rango pausa a los 3 s.
+      (DistanceStatus.tooClose, 3000),
+      (DistanceStatus.tooFar, 3000),
       (DistanceStatus.error, 800),
       (DistanceStatus.noPermission, 800),
       (DistanceStatus.starting, 2000),
@@ -398,7 +406,9 @@ void main() {
       expect(find.textContaining(counter), findsNothing);
     });
 
-    testWidgets('acercarse hasta perder el rostro pausa, duo $duo', (
+    // Hallazgo 5 (06/12/2026): con la mano delante de un ojo ML Kit pierde
+    // el rostro; con un ojo tapado eso no pausa.
+    testWidgets('ojo tapado: perder el rostro no pausa, duo $duo', (
       tester,
     ) async {
       final m = _FakeMonitor();
@@ -407,14 +417,11 @@ void main() {
       m.status = DistanceStatus.tooClose;
       await tester.pump(const Duration(milliseconds: 400));
       m.status = DistanceStatus.noFace;
-      // La respuesta no cuenta y el estímulo sigue hasta pausar.
-      await _tap(tester, duo ? 'Iguales' : 'Todas iguales');
-      expect(find.textContaining(counter), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
       expect(stimulus, findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pump();
-      expect(stimulus, findsNothing);
-      expect(find.text('Continuar'), findsOneWidget);
+      expect(find.text('Continuar'), findsNothing);
+      await _tap(tester, duo ? 'Iguales' : 'Todas iguales');
+      expect(find.textContaining(counter), findsNothing);
     });
 
     testWidgets('demo solo pausa en segundo plano, duo $duo', (tester) async {
@@ -464,7 +471,7 @@ void main() {
     m.status = DistanceStatus.tooFar;
     await tester.pump(const Duration(seconds: 3));
     await _tap(tester, 'Ver las líneas');
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 3000));
     await tester.pump();
     expect(find.text('Continuar'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

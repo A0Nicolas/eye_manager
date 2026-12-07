@@ -91,6 +91,8 @@ class _RefractionScreenState extends State<RefractionScreen> {
   late final _guard = DistanceGuard(
     monitor: widget.monitor,
     demo: widget.demo,
+    // Siempre con un ojo tapado.
+    monocular: true,
     onPause: (_) => setState(() {
       _next = _stage;
       _stage = _Stage.paused;

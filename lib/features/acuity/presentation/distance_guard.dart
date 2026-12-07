@@ -19,11 +19,20 @@ enum PauseCause {
 
 /// Vigila la distancia y el segundo plano mientras hay un estímulo a la vista.
 /// En demo solo pausa por segundo plano. No arranca ni detiene el monitor.
+///
+/// Con [monocular] (un ojo tapado) es más tolerante, porque ML Kit estima mal
+/// la distancia entre los ojos cuando la mano tapa uno (hallazgo 5 del
+/// 06/12/2026): solo pausa por distancia si el estado es tooClose o tooFar
+/// durante [monocularPauseDelay] seguidos y además la distancia medida se
+/// aparta más de [monocularTolerance] de [Protocol.targetDistanceCm]. Sin
+/// rostro o con el rostro girado solo se registra, sin pausar. La calibración
+/// y su tolerancia de ±5 cm no cambian.
 class DistanceGuard with WidgetsBindingObserver {
   DistanceGuard({
     required this._monitor,
     required this.demo,
     required this.onPause,
+    this.monocular = false,
     this.onUnwatched,
     this.onReturn,
   }) {
@@ -36,6 +45,18 @@ class DistanceGuard with WidgetsBindingObserver {
 
   /// Tiempo sin que la cámara termine de iniciar que pausa la prueba.
   static const startingDelay = Duration(seconds: 2);
+
+  /// Con un ojo tapado, tiempo seguido fuera de rango que pausa la prueba.
+  /// Regla propia del prototipo.
+  static const monocularPauseDelay = Duration(seconds: 3);
+
+  /// Con un ojo tapado, desvío relativo de la distancia medida respecto de
+  /// [Protocol.targetDistanceCm] que cuenta como fuera de rango (±25 %, de
+  /// 30 a 50 cm a 40 cm). Regla propia del prototipo.
+  static const monocularTolerance = 0.25;
+
+  /// Un ojo tapado: vigilancia tolerante (ver la clase).
+  final bool monocular;
 
   DistanceMonitor _monitor;
   bool demo;
@@ -54,6 +75,7 @@ class DistanceGuard with WidgetsBindingObserver {
   bool _active = false;
   Timer? _badTimer;
   Timer? _cameraTimer;
+  Timer? _monocularTimer;
 
   /// Solo vigila mientras está activo; se desactiva al pausar.
   set active(bool value) {
@@ -72,12 +94,24 @@ class DistanceGuard with WidgetsBindingObserver {
     _check();
   }
 
-  /// No se aceptan respuestas dadas fuera de rango.
-  bool get acceptsAnswers => demo || !(_excursion || _outOfRange);
+  /// No se aceptan respuestas dadas fuera de rango. Con un ojo tapado, solo
+  /// se rechazan mientras la distancia medida está fuera de ±25 %.
+  bool get acceptsAnswers =>
+      demo || !(monocular ? _farOff : _excursion || _outOfRange);
 
   bool get _outOfRange =>
       _monitor.status == DistanceStatus.tooClose ||
       _monitor.status == DistanceStatus.tooFar;
+
+  /// Fuera de rango para el modo monocular: estado tooClose o tooFar y una
+  /// distancia medida fuera de ±[monocularTolerance]. Sin medida, no.
+  bool get _farOff {
+    if (!_outOfRange) return false;
+    final d = _monitor.distanceCm;
+    if (d == null || !d.isFinite) return false;
+    const target = Protocol.targetDistanceCm;
+    return (d - target).abs() > target * monocularTolerance;
+  }
 
   void _check() {
     if (!_active) return _cancel();
@@ -90,7 +124,7 @@ class DistanceGuard with WidgetsBindingObserver {
       onUnwatched?.call();
     }
     var returned = false;
-    if (_outOfRange) {
+    if (monocular ? _farOff : _outOfRange) {
       _excursion = true;
     } else if (status == DistanceStatus.ok && _excursion) {
       _excursion = false;
@@ -98,7 +132,19 @@ class DistanceGuard with WidgetsBindingObserver {
     }
     // Dos temporizadores: si la cámara alterna entre error e inicio, el
     // segundo no se reinicia y la prueba acaba pausándose.
-    _badTimer = _run(_badTimer, !demo && (_excursion || failed), pauseDelay);
+    // Con un ojo tapado, la distancia tiene su propio temporizador, que se
+    // reinicia en cuanto vuelve a ±25 %, se pierde el rostro o falta medida.
+    _badTimer = _run(
+      _badTimer,
+      !demo && (failed || (!monocular && _excursion)),
+      pauseDelay,
+    );
+    _monocularTimer = _run(
+      _monocularTimer,
+      !demo && monocular && _farOff,
+      monocularPauseDelay,
+      () => _pause(PauseCause.distance),
+    );
     _cameraTimer = _run(
       _cameraTimer,
       !demo && (failed || status == DistanceStatus.starting),
@@ -107,14 +153,19 @@ class DistanceGuard with WidgetsBindingObserver {
     if (returned && !demo) onReturn?.call();
   }
 
-  Timer? _run(Timer? timer, bool on, Duration delay) {
-    if (on) return timer ?? Timer(delay, _timeout);
+  Timer? _run(
+    Timer? timer,
+    bool on,
+    Duration delay, [
+    VoidCallback? onTimeout,
+  ]) {
+    if (on) return timer ?? Timer(delay, onTimeout ?? _timeout);
     timer?.cancel();
     return null;
   }
 
   void _timeout() {
-    if (_excursion) return _pause(PauseCause.distance);
+    if (_excursion && !monocular) return _pause(PauseCause.distance);
     onUnwatched?.call();
     _pause(PauseCause.unmeasured);
   }
@@ -136,7 +187,8 @@ class DistanceGuard with WidgetsBindingObserver {
   void _cancel() {
     _badTimer?.cancel();
     _cameraTimer?.cancel();
-    _badTimer = _cameraTimer = null;
+    _monocularTimer?.cancel();
+    _badTimer = _cameraTimer = _monocularTimer = null;
   }
 
   void dispose() {

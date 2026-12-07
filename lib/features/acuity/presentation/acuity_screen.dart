@@ -71,6 +71,8 @@ class _AcuityScreenState extends State<AcuityScreen> {
   late final _guard = DistanceGuard(
     monitor: widget.monitor,
     demo: widget.demo,
+    // Siempre con un ojo tapado.
+    monocular: true,
     onPause: _pause,
     onUnwatched: () => _faceLost = true,
     onReturn: () {

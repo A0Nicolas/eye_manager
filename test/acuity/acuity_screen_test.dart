@@ -7,6 +7,7 @@ import 'package:eye_manager/design/design.dart';
 import 'package:eye_manager/features/acuity/domain/acuity.dart';
 import 'package:eye_manager/features/acuity/domain/acuity_engine.dart';
 import 'package:eye_manager/features/acuity/presentation/acuity_screen.dart';
+import 'package:eye_manager/features/acuity/presentation/distance_guard.dart';
 import 'package:eye_manager/features/acuity/presentation/landolt_c.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,8 +22,18 @@ class _FakeMonitor extends DistanceMonitor {
     notifyListeners();
   }
 
+  /// Distancia coherente con el estado: fuera de rango queda más allá de
+  /// ±25 % (la pantalla vigila en modo monocular). [cm] la fija a mano.
+  double? cm;
   @override
-  double? get distanceCm => 40;
+  double? get distanceCm =>
+      cm ??
+      switch (_status) {
+        DistanceStatus.ok => 40,
+        DistanceStatus.tooFar => 60,
+        DistanceStatus.tooClose => 20,
+        _ => null,
+      };
   @override
   Future<void> start() async {}
   @override
@@ -31,6 +42,13 @@ class _FakeMonitor extends DistanceMonitor {
 
 const _dpr = 1.875;
 const _dpi = 260.11;
+
+/// Con un ojo tapado, fuera de rango pausa a los 3 s; la cámara sin medir,
+/// a los 0,8 s.
+Duration _delay(DistanceStatus s) =>
+    s == DistanceStatus.tooClose || s == DistanceStatus.tooFar
+    ? DistanceGuard.monocularPauseDelay
+    : DistanceGuard.pauseDelay;
 
 void _view(WidgetTester tester, Size size, double scale) {
   tester.view.devicePixelRatio = _dpr;
@@ -151,7 +169,7 @@ Future<void> _pauseAndResume(
   DistanceStatus s,
 ) async {
   h.monitor.status = s;
-  await tester.pump(const Duration(seconds: 2));
+  await tester.pump(_delay(s));
   await tester.pump();
   _expectCover();
   await tester.tap(find.text('Continuar'));
@@ -316,7 +334,7 @@ void main() {
         final h = await _pump(tester, size: size, scale: scale);
         await _toTest(tester, h);
         h.monitor.status = DistanceStatus.tooFar;
-        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(DistanceGuard.monocularPauseDelay);
         await tester.pump();
         _expectCover();
         expect(tester.takeException(), isNull);
@@ -349,7 +367,7 @@ void main() {
     expect(h.engine.current.kind, AcuityTrialKind.practice);
     // Con la vigilancia activa: alejarse pausa también la práctica.
     h.monitor.status = DistanceStatus.tooFar;
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(DistanceGuard.monocularPauseDelay);
     await tester.pump();
     _expectCover();
   });
@@ -481,7 +499,7 @@ void main() {
     DistanceStatus.error,
     DistanceStatus.noPermission,
   ]) {
-    testWidgets('$s pausa a los 0,8 s y se reanuda por distanceCheck', (
+    testWidgets('$s pausa a tiempo y se reanuda por distanceCheck', (
       tester,
     ) async {
       final h = await _pump(tester);
@@ -489,7 +507,7 @@ void main() {
       await _answer(tester, h, correct: true);
       final level = h.engine.current.levelCenti;
       h.monitor.status = s;
-      await tester.pump(const Duration(milliseconds: 799));
+      await tester.pump(_delay(s) - const Duration(milliseconds: 1));
       expect(find.byType(LandoltC), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump();
@@ -716,17 +734,45 @@ void main() {
     final h = await _pump(tester);
     await _toTest(tester, h);
     h.monitor.status = DistanceStatus.tooFar;
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 2500));
     h.monitor.status = DistanceStatus.ok;
     await tester.pump(const Duration(milliseconds: 500));
     h.monitor.status = DistanceStatus.tooFar;
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(LandoltC), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2500));
+    expect(find.text('Continuar'), findsNothing);
     // De lejos a cerca sigue siendo fuera de rango.
     h.monitor.status = DistanceStatus.tooClose;
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
     expect(find.byType(LandoltC), findsNothing);
+    expect(find.text('Continuar'), findsOneWidget);
+  });
+
+  // Hallazgo 5 (06/12/2026): con la mano delante de un ojo ML Kit estima mal
+  // la distancia. Dentro de ±25 % de 40 cm no pausa ni rechaza respuestas.
+  testWidgets('ojo tapado: fuera de rango dentro de ±25 % no pausa', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    await _toTest(tester, h);
+    for (final (s, cm) in [
+      (DistanceStatus.tooFar, 48.0),
+      (DistanceStatus.tooClose, 32.0),
+    ]) {
+      h.monitor
+        ..cm = cm
+        ..status = s;
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.byType(LandoltC), findsOneWidget, reason: '$s $cm');
+      final n = h.engine.trials.length;
+      await _answer(tester, h, correct: true);
+      expect(h.engine.trials, hasLength(n + 1));
+    }
+    h.monitor
+      ..cm = null
+      ..status = DistanceStatus.ok;
+    await _finish(tester, h);
+    expect(h.results.single.distancePauses, 0);
   });
 
   testWidgets('ya fuera de rango al empezar', (tester) async {
@@ -735,7 +781,7 @@ void main() {
     await tester.tap(find.text('Empezar'));
     await tester.pump();
     await _ready(tester);
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(DistanceGuard.monocularPauseDelay);
     await tester.pump();
     expect(find.byType(LandoltC), findsNothing);
   });
@@ -780,16 +826,27 @@ void main() {
     expect(h.results.single.distancePauses, 0);
   });
 
-  testWidgets('acercarse hasta perder el rostro pausa', (tester) async {
+  testWidgets('ojo tapado: acercarse hasta perder el rostro no pausa', (
+    tester,
+  ) async {
     final h = await _pump(tester);
     await _toTest(tester, h);
     h.monitor.status = DistanceStatus.tooClose;
     await tester.pump(const Duration(milliseconds: 400));
     h.monitor.status = DistanceStatus.noFace;
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(find.byType(LandoltC), findsOneWidget);
+    expect(find.text('Continuar'), findsNothing);
+    // Al volver, la figura vista de cerca se cambia.
+    h.monitor.status = DistanceStatus.ok;
     await tester.pump();
     expect(find.byType(LandoltC), findsNothing);
-    expect(find.text('Continuar'), findsOneWidget);
+    await tester.pump(AcuityScreen.gap);
+    expect(find.byType(LandoltC), findsOneWidget);
+    await _finish(tester, h);
+    expect(h.results.single.faceLost, isTrue);
+    expect(h.results.single.distancePauses, 0);
   });
 
   testWidgets('en demo no pausa', (tester) async {
