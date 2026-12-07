@@ -1,9 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA"/>
-    <!-- Todo es local: se quitan permisos y telemetria que agregan los plugins.
-         El manifiesto de debug conserva INTERNET porque flutter run lo necesita. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <!-- INTERNET solo para la API propia (cuenta y envio de resultados con
+         consentimiento). Se quitan otros permisos y telemetria de los plugins.
+         HTTP sin cifrar solo se permite en debug (src/debug/AndroidManifest.xml). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
