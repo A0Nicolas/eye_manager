@@ -65,3 +65,10 @@ No hay validación en pantalla; la duocromática depende del espectro del panel.
 | [skylightlim/oculus](https://github.com/skylightlim/oculus) | MIT | Landolt C con escalera en Kotlin, 34 pruebas JVM |
 | [vision_scanner_flutter](https://github.com/pradeepsambamurthy/vision_scanner_flutter) | No indicada | Ideas de accesibilidad (instrucciones habladas) |
 | [vachart](https://github.com/manu-mannattil/vachart), [Visual-Acuity-Fonts](https://github.com/black7375/Visual-Acuity-Fonts) | Varias | Fuentes Sloan si se añaden letras |
+
+## Fase 3 (07/12/2026): cambios de pruebas
+
+- **Dial astigmático y duocromática retirados**: a 40 cm y sin niebla casi nadie ve diferencias, así que no aportaban (hallazgo en el teléfono). Solo se leen en sesiones antiguas.
+- **Sensibilidad al contraste** en su lugar: C de Landolt de 2,85° a 40 cm, logCS 0,00–1,95 en pasos de 0,15 (Pelli, Robson y Wilkins 1988). Deriva < 1,50 (Leat, Legge y Bullimore 1999); 1,50–1,64 es solo nota (Elliott 1990; Mäntyjärvi y Laitinen 2001). Gris con sRGB y bit-stealing (Tyler 1997). Fuentes completas: `documentacion/investigacion_contraste.md`.
+- **Color**: cribado corto con números + escalera de saturación por eje al estilo HRR 4.ª ed. (Bailey 2004; Cole 2006), que tipifica y gradúa mejor que contar errores de láminas de doble cifra (Birch 1997; Rodriguez-Carmona 2012). Se quitó la prueba de la C en anillos (CCT). Fuentes: `documentacion/investigacion_tipo_daltonismo_laminas.md`.
+- **Luz**: no se mide; la evaluación se hace en aula (decisión autorizada).

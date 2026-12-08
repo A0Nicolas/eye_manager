@@ -66,3 +66,10 @@ Con esas columnas el informe final puede calcular sensibilidad, especificidad y 
 - Amsler de baja sensibilidad.
 - Dial y duocromática sin validación en pantalla, solo orientativos.
 - Diferencia entre ojos de 0,2 como motivo de derivación es regla propia.
+
+## Fase 3 (07/12/2026): reporte
+
+- **Recomendación**: contraste < 1,50 en algún ojo → derivar; perfil de color protán, deután, rojo-verde, tritán o mixto → derivar; perfil poco confiable → repetir. La luz ya no invalida.
+- **PDF** (`lib/features/history/data/report_pdf.dart`, `report_pdf_color.dart`): página 1 para el estudiante (recomendación, agudeza y contraste, color en lenguaje simple, CVS-Q, condiciones, advertencias y limitaciones); página 2 para el investigador (posible tipo, grado y confianza; barras del índice por eje; escalera por nivel; cómo se decidió; calidad; detalle de contraste; fuentes). Muestras en `documentacion/pdf_muestra/`.
+- **CSV**: `od/oi_contraste_logcs`, `_contraste_estado`, `_contraste_en_techo`, `_contraste_pausas`; `color_perfil_tipo`, `color_grado`, `color_confianza`, `iee_protan/deutan/tritan`, `umbral_protan/deutan/tritan`, `color_validez`.
+- **Envío**: la app añade `color.profile` al payload (ver `documentacion/api_contrato.md`).

@@ -20,13 +20,17 @@ Documentación de fase 2, fuera del repositorio, en `D:\LECTURA\FLUTTER01\docume
 | `investigacion_pruebas_validadas.md` | Fuentes del dial, la duocromática, el color (CCT, HRR, Ishihara) y la LOPDP |
 | `plan_fase2.md` | Plan de la fase 2 |
 | `api_contrato.md` | Contrato de la API: es la fuente de verdad para la app y el backend |
+| `hallazgos_2026-12-07.md`, `plan_fase3.md` | Fase 3: contraste en lugar de dial y duocromática, escalera de color por eje, luz desactivada |
+| `investigacion_contraste.md`, `investigacion_tipo_daltonismo_laminas.md` | Fuentes de la prueba de contraste y del análisis del posible tipo de daltonismo |
+| `plan_servidor_produccion.md` | Plan del servidor gratuito (Render + Neon); se ejecuta al terminar la app |
+| `pdf_muestra/` | PDF de ejemplo generados por `test/history/report_pdf_samples_test.dart` |
 
 ## Subagentes (`.claude/agents/`)
 
 | Agente | Uso |
 | --- | --- |
-| `dev-color-vision` | Láminas y CCT |
-| `dev-refraccion` | Dial, duocromática y `DistanceGuard` con ojo tapado |
+| `dev-color-vision` | Cribado con números, escalera de saturación por eje y perfil de color |
+| `dev-contraste` | Prueba de sensibilidad al contraste (C de Landolt) |
 | `dev-auth-cliente` | Login, términos y sincronización |
 | `dev-backend-api` | `D:\LECTURA\FLUTTER01\eye_manager_api` |
 | `revisor-clinico` | Fuentes y lenguaje; solo reporta |
@@ -36,13 +40,14 @@ Documentación de fase 2, fuera del repositorio, en `D:\LECTURA\FLUTTER01\docume
 
 ## Reglas que no se negocian
 
-- **No tocar la calibración.** Nada dentro de `lib/features/calibration/**`, `lib/core/device_service.dart`, `lib/core/distance.dart`, `CalibrationResult`, las constantes de distancia, luz y brillo de `Protocol` en `lib/core/models.dart`, ni `test/calibration/**`. Funciona y está probada. Las pruebas nuevas reutilizan `DistanceCheckView` y `DistanceGuard` tal como están.
+- **No tocar la calibración.** Única excepción (07/12/2026): la luz (lux) está comentada con la marca `Luz desactivada: evaluación en aula`, porque la evaluación se hace en un aula; no la reactives ni toques nada más sin pedirlo.
+  Nada dentro de `lib/features/calibration/**`, `lib/core/device_service.dart`, `lib/core/distance.dart`, `CalibrationResult`, las constantes de distancia, luz y brillo de `Protocol` en `lib/core/models.dart`, ni `test/calibration/**`. Funciona y está probada. Las pruebas nuevas reutilizan `DistanceCheckView` y `DistanceGuard` tal como están.
 - Toda la lógica de una prueba va en `features/<prueba>/domain/` como **Dart puro** (sin Flutter), con pruebas unitarias. La UI va en `presentation/`.
 - Cada umbral clínico es una constante con nombre y un comentario que cita su fuente (o dice "regla propia del prototipo").
 - El texto para el usuario va en español neutro, tuteando, sin lenguaje de diagnóstico ("sospecha", "señal", "conviene revisar").
 - No usar solo color para comunicar un estado: siempre icono + texto (los usuarios pueden tener daltonismo).
 - No copiar código GPL (FrACT10, QuickCSF) a la app: leer el algoritmo y reimplementarlo.
-- Las láminas de color nunca se llaman "Ishihara". El dial y la duocromática son orientativos y no cambian la recomendación.
+- Las láminas de color nunca se llaman "Ishihara". El dial y la duocromática se quitaron en fase 3 (solo se leen en sesiones antiguas); el contraste < 1,50 logCS sí deriva.
 - Datos de salud = datos sensibles (LOPDP). Sin consentimiento explícito no se envía nada a la API. El token va solo en `flutter_secure_storage`.
 
 ## Comandos
@@ -50,7 +55,7 @@ Documentación de fase 2, fuera del repositorio, en `D:\LECTURA\FLUTTER01\docume
 ```bash
 flutter pub get
 flutter analyze          # debe quedar en "No issues found!"
-flutter test             # todas en verde (1.112 tras aplicar el parche de fase 1)
+flutter test             # todas en verde (1.656 en fase 3)
 dart format lib test
 
 # Teléfono de pruebas: Samsung SM A075M, Android 16
@@ -73,8 +78,8 @@ lib/
   features/
     calibration/  NO TOCAR
     acuity/       Landolt C y escalera de agudeza
-    refraction/   dial astigmático y duocromática
-    color_vision/ láminas pseudoisocromáticas generadas (simulación Viénot 1999)
+    contrast/     sensibilidad al contraste (C de Landolt, bit-stealing)
+    color_vision/ cribado con números + escalera de saturación por eje (HRR) y perfil de color
     interpretation/ reglas de recomendación (Dart puro)
     result/       pantalla de resultado y textos compartidos (domain/report_text.dart)
     history/      (parche fase 1) SQLite, CSV, PDF, pantalla de historial
@@ -90,6 +95,8 @@ Convenciones del código existente:
 ## Estado del parche de fase 1
 
 Aplicado en la rama `fase1-datos-reporte` sobre `4058d82` (el parche original está en la carpeta `eye_manager_contexto/parche/`, fuera del repo). Añade historial SQLite, exportación CSV y PDF, índice de confiabilidad, diferencia entre ojos y nuevos umbrales. El ajuste para alinearlo con la investigación es la tarea T0 en `docs/contexto/06_plan_de_tareas.md`.
+
+- No compilar ni instalar el APK hasta que el usuario lo pida (usa su teléfono).
 
 ## Fechas del proyecto
 

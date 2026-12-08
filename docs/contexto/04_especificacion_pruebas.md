@@ -113,3 +113,10 @@ Cada ensayo se guarda como registro (`Trial`) con: nivel, estímulo, respuesta, 
 `SessionResult` gana: `questionnaire`, `contrast[Eye]`, `amsler[Eye]`, `d15`, y `AcuityResult`/`RefractionResult` v2. El codec JSON pasa a `v: 2` y **debe leer sesiones v1** del parche de fase 1 (convertir `logMarTenths` a centésimas × 10). Prueba de migración obligatoria.
 
 `SessionResult.complete` se redefine por etapas obligatorias (CVS-Q, agudeza, contraste, láminas, D-15); Amsler, dial y duocromática son opcionales.
+
+## Fase 3 (07/12/2026): especificación vigente
+
+- **Contraste** (`lib/features/contrast/domain/contrast.dart`): práctica a logCS 0,00; inicio en 0,60; 4 C por nivel, aprueba con 3 de 4 (azar 5,1 %); 2 fallos terminan el nivel; la puntuación es el último nivel aprobado; si se aprueba el techo, «≥ techo». Fallar la práctica 2 veces deja la puntuación nula → «repetir».
+- **Color** (`lib/features/color_vision/domain/plates.dart`, `color_profile.dart`): 1 demostración + 3 de desaparición + 2 de transformación; escalera rojo-verde L1–L5 (Δu′v′ 0,020/0,030/0,045/0,065/0,082) con figura protán y deután por lámina; escalera tritán T1–T4 (0,025/0,040/0,060/0,085) con control acromático; 2 láminas en blanco. El estudiante toca los cuadrantes con figura.
+- **Perfil**: índice de error por eje (peso w_k = k), umbral por eje, discordancias n_PD/n_DP, tipo (protán, deután, rojo-verde sin tipo, tritán, mixto), grado (leve/moderado/fuerte, estructura HRR), confianza y validez. Constantes en `ColorProfileRules`, regla propia del prototipo salvo donde se cita.
+- Las pruebas usan observadores simulados (Viénot/Brettel y Machado 2009): `test/color_vision/support/observers.dart`.

@@ -114,3 +114,16 @@ D-15 (T8), contraste (T7) y Amsler (T9) siguen pendientes.
   - la C no tiene límite de tiempo.
 - **Riesgos para el piloto**: las láminas de dígito oculto y de transformación son aproximaciones. Hay que vigilar si una persona con visión normal ve la cifra B.
 - **Backend**: corre en la PC de desarrollo (`http://192.168.100.4:8000`, SQLite). Para el piloto hay que desplegarlo con HTTPS (Render + Neon) o mantener la PC encendida en la misma red WiFi.
+
+## Fase 3 (07/12/2026)
+
+| Tarea | Estado |
+| --- | --- |
+| T18 Luz comentada en calibración (evaluación en aula) | Hecho |
+| T19 Modelo v6: `ContrastResult`, `PlateRecord`, `SessionStage.contrast` | Hecho |
+| T20 Prueba de contraste (dominio, pantalla, flujo) | Hecho |
+| T21 Escalera de color por eje y perfil del posible tipo | Hecho |
+| T22 Reglas de recomendación con contraste y perfil | Hecho |
+| T23 PDF de 2 páginas, pantalla de resultado, CSV | Hecho |
+| T24 Backend: columnas de contraste y perfil (migración 0002) | Hecho |
+| T25 Revisión clínica y de pruebas; APK cuando el usuario lo pida | En curso |
