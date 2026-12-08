@@ -288,16 +288,29 @@ class _EyeCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             _Datum('Equivalente Snellen', snellen(a.logMarCenti)),
           ],
-          const SizedBox(height: AppSpacing.sm),
-          Semantics(
-            header: true,
-            child: Text('Datos orientativos', style: AppText.label),
-          ),
-          Text('No cambian la recomendación.', style: AppText.caption),
-          const SizedBox(height: AppSpacing.sm),
-          _Datum('Dial de líneas', dialText(r)),
-          _Datum(duochromeLabel, duochromeText(r)),
-          if (signs != null) Text(signs, style: AppText.caption),
+          if (f.contrast != ContrastStatus.notMeasured) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Semantics(
+              header: true,
+              child: Text('Sensibilidad al contraste', style: AppText.label),
+            ),
+            _Datum('logCS', contrastValue(f)),
+            if (valid) _Datum('Resultado', contrastHeadline(f)),
+            Text(contrastReference, style: AppText.caption),
+          ],
+          // Dial y duocromática: solo sesiones anteriores a la fase 3.
+          if (r != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Semantics(
+              header: true,
+              child: Text('Datos orientativos', style: AppText.label),
+            ),
+            Text('No cambian la recomendación.', style: AppText.caption),
+            const SizedBox(height: AppSpacing.sm),
+            _Datum('Dial de líneas', dialText(r)),
+            _Datum(duochromeLabel, duochromeText(r)),
+            if (signs != null) Text(signs, style: AppText.caption),
+          ],
         ],
       ),
     );
@@ -442,14 +455,16 @@ List<Widget> _conditions(CalibrationResult? c) {
       Protocol.distanceOk,
       '${minCm.round()} a ${maxCm.round()} cm',
     ),
-    tile(
-      Icons.light_mode_rounded,
-      'Luz ambiental',
-      c?.lux,
-      (v) => '${Protocol.shownLux(v, 1)} lx',
-      Protocol.luxOk,
-      '${Protocol.minLux.round()} a ${Protocol.maxLux.round()} lx',
-    ),
+    // Luz desactivada (07/12/2026): solo las sesiones antiguas la tienen.
+    if (c?.lux != null)
+      tile(
+        Icons.light_mode_rounded,
+        'Luz ambiental',
+        c?.lux,
+        (v) => '${Protocol.shownLux(v, 1)} lx',
+        Protocol.luxOk,
+        '${Protocol.minLux.round()} a ${Protocol.maxLux.round()} lx',
+      ),
     tile(
       Icons.brightness_7_rounded,
       'Brillo solicitado',
