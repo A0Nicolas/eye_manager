@@ -2,14 +2,22 @@
 ///
 /// Cada color se coloca sobre una línea de confusión del Cambridge Colour
 /// Test en u′v′ (Regan, Reffin y Mollon 1994), a una distancia Δu′v′ del gris
-/// de fondo, con ruido de luminancia de 6 niveles (2,2:1). Los tipos imitan
-/// los de la edición de 38 láminas de Ishihara (Kanehara) y las láminas tritán
-/// del HRR (Bailey et al. 2004), pero las láminas son propias: no se llaman
-/// "Ishihara" y sus cortes son regla propia del prototipo.
+/// de fondo, con ruido de luminancia de 6 niveles (2,2:1).
+///
+/// Dos familias:
+/// - Cribado con números: demostración, transformación y desaparición, que
+///   imitan los tipos de la edición de 38 láminas de Ishihara (Kanehara).
+/// - Escalera de saturación por eje, al estilo del HRR 4.ª ed. (Bailey et al.
+///   2004; Cole et al. 2006): figuras simples en cuadrantes, una por eje, con
+///   saturación creciente L1..L5 (rojo-verde) y T1..T4 (tritán).
+///
+/// Las láminas son propias: no se llaman "Ishihara" y sus cortes son regla
+/// propia del prototipo.
 library;
 
 import 'dart:math' as math;
 
+import '../../../core/models.dart';
 import 'color_math.dart';
 import 'digits.dart';
 
@@ -24,19 +32,27 @@ enum PlateKind {
   /// La visión rojo-verde no lee nada.
   vanishing,
 
-  /// Solo la lee la visión rojo-verde (camuflaje; ver [PlateSpec.hidden]).
-  hidden,
+  /// Escalera rojo-verde: una figura en la línea protán y otra en la deután.
+  redGreenLadder,
 
-  /// Desaparece para el tritán.
-  tritan,
+  /// Escalera tritán: una figura tritán y un control acromático.
+  tritanLadder,
 
-  /// Número de 2 cifras: cada cifra la pierde un tipo (protán o deután).
-  classification;
+  /// Sin figuras (trampa): cualquier toque resta validez.
+  blank,
 
-  bool get scored => this != demo;
+  /// Práctica de la escalera: dos figuras acromáticas. No puntúa.
+  ladderDemo;
 
-  /// Cuenta en el cribado rojo-verde.
-  bool get redGreen => scored && this != tritan;
+  /// Lámina con figuras en cuadrantes (se responde tocándolos).
+  bool get quadrants =>
+      this == redGreenLadder ||
+      this == tritanLadder ||
+      this == blank ||
+      this == ladderDemo;
+
+  /// Se guarda como [PlateRecord].
+  bool get recorded => this != demo && this != ladderDemo;
 }
 
 /// Bit de cada figura en [PlateDot.mask].
@@ -46,9 +62,10 @@ const int secondFigure = 2;
 // --- Parámetros de color (Δu′v′) ----------------------------------------
 //
 // Límite normal Trivector: < 0,0100 protán y deután, < 0,0150 tritán
-// (citado por Hasrod y Rubin 2019; método de Regan 1994). Los Δ de las láminas son varias veces ese
-// límite, para que la visión normal las lea sin esfuerzo en 3 s. Los valores
-// concretos son regla propia del prototipo, comprobada con simulación.
+// (citado por Hasrod y Rubin 2019; método de Regan 1994). Los Δ de las
+// láminas de números son varias veces ese límite, para que la visión normal
+// las lea sin esfuerzo en 3 s. Los valores concretos son regla propia del
+// prototipo, comprobada con simulación.
 
 /// Desaparición, nivel alto: la pierde un defecto moderado o fuerte.
 const double strongVanishingDelta = 0.060;
@@ -64,59 +81,203 @@ const double transformationDelta = 0.045;
 /// gris y verde camufla, para la visión normal, la cifra tritán.
 const double transformationMaskDelta = 0.045;
 
-/// Transformación y dígito oculto: cifra por el eje tritán, que conserva el
-/// dicrómata rojo-verde.
+/// Transformación: cifra por el eje tritán, que conserva el dicrómata
+/// rojo-verde.
 const double transformationTritanDelta = 0.030;
-const double hiddenTritanDelta = 0.030;
 
 /// Transformación: vaivén por el eje tritán que oculta el residuo de la
 /// cifra rojo-verde para el dicrómata.
 const double transformationTritanJitter = 0.010;
 
-/// Dígito oculto: cada punto es rojizo o verdoso por igual (camuflaje).
-const double hiddenNoiseDelta = 0.050;
-
-/// Tritán, nivel alto y bajo.
-const double strongTritanDelta = 0.060;
-const double weakTritanDelta = 0.045;
-
-/// Clasificación: cada cifra va exactamente sobre la línea protán o la deután.
-/// Para el otro tipo queda un residuo de ≈ 0,28 Δ, que debe verse.
-const double classificationDelta = 0.075;
-
 /// Desaparición: vaivén pequeño por el eje tritán que oculta el residuo de la
 /// bisectriz rojo-verde.
 const double vanishingTritanJitter = 0.018;
 
-/// Tritán: vaivén pequeño por la bisectriz rojo-verde que oculta el residuo
-/// (< 0,001) entre la línea tritán del CCT y la de Brettel 1997.
-const double tritanRedGreenJitter = 0.004;
-
 /// Demostración: la cifra tiene esta fracción de la luminancia del fondo.
 const double demoLuminanceFactor = 0.42;
 
-/// Bisectriz de las direcciones protán y deután (lado rojizo): un Δ por aquí
-/// deja a protanes y deutanes el mismo residuo, ≈ sen 8° · Δ.
-final Uv redGreenDirection = () {
-  final (pu, pv) = ConfusionAxis.protan.direction;
-  final (du, dv) = ConfusionAxis.deutan.direction;
-  final n = math.sqrt(math.pow(pu + du, 2) + math.pow(pv + dv, 2));
-  return ((pu + du) / n, (pv + dv) / n);
-}();
+// --- Escalera de saturación ----------------------------------------------
+
+/// Escalera rojo-verde, L1 (más tenue) a L5, en Δu′v′. Regla propia del
+/// prototipo, anclada en el límite normal del CCT (100 × 10⁻⁴; Regan 1994) a
+/// 2–9 veces, por usar un móvil sin calibrar. Estructura de 5 niveles como
+/// las 5/3/2 láminas de gravedad del HRR (Bailey et al. 2004).
+const List<double> redGreenLadderNominal = [0.020, 0.030, 0.045, 0.065, 0.090];
+
+/// Escalera tritán, T1 a T4, en Δu′v′ (límite normal CCT 150 × 10⁻⁴; Regan
+/// 1994). Regla propia del prototipo.
+const List<double> tritanLadderNominal = [0.025, 0.040, 0.060, 0.085];
+
+/// Control acromático de las láminas tritán y de la práctica: figura por
+/// luminancia que ve todo el mundo (como la demostración).
+const double controlLuminanceFactor = demoLuminanceFactor;
+
+/// Lado de la línea de confusión: [reddish] es el de más gama en sRGB
+/// ([ConfusionAxis.direction]); en tritán, el violáceo.
+const int reddish = 1;
+const int greenish = -1;
+
+/// Eje de confusión de una figura de color; null en el control acromático.
+ConfusionAxis? confusionAxisOf(PlateAxis axis) => switch (axis) {
+  PlateAxis.protan => ConfusionAxis.protan,
+  PlateAxis.deutan => ConfusionAxis.deutan,
+  PlateAxis.tritan => ConfusionAxis.tritan,
+  PlateAxis.achromatic => null,
+};
+
+/// Visión que debe perder la figura del eje (para igualar su luminancia).
+Vision? _visionOf(PlateAxis axis) => switch (axis) {
+  PlateAxis.protan => Vision.protan,
+  PlateAxis.deutan => Vision.deutan,
+  PlateAxis.tritan => Vision.tritan,
+  PlateAxis.achromatic => null,
+};
+
+/// (u′v′) y factor de Y de una figura de [axis] a [delta] por el lado [side]:
+/// la luminancia se iguala para el dicrómata de ese eje, así que no puede
+/// resolverla por brillo (como en KAMS, Jurasevska et al. 2014).
+(Uv, double) figureColor(PlateAxis axis, int side, double delta) {
+  final confusion = confusionAxisOf(axis);
+  if (confusion == null) return (backgroundUv, controlLuminanceFactor);
+  final (du, dv) = confusion.direction;
+  final uv = shiftUv(backgroundUv, (side * du, side * dv), delta);
+  return (uv, equalLuminanceFactor(uv, _visionOf(axis)!));
+}
+
+/// Mayor Δ ≤ [limit] de una figura de [axis] por el lado [side] que cabe en
+/// sRGB con los 6 niveles de ruido y su factor de luminancia (bisección).
+double ladderMaxDelta(PlateAxis axis, int side, [double limit = 0.2]) {
+  bool fits(double d) {
+    final (uv, f) = figureColor(axis, side, d);
+    return referenceLuminances.every((y) => inGamut(uvYToLinear(uv, y * f)));
+  }
+
+  if (fits(limit)) return limit;
+  var lo = 0.0, hi = limit;
+  for (var i = 0; i < 40; i++) {
+    final mid = (lo + hi) / 2;
+    fits(mid) ? lo = mid : hi = mid;
+  }
+  return lo;
+}
+
+/// Un nivel de la escalera tras recortarlo a la gama.
+typedef LadderLevel = ({double delta, bool alternates});
+
+/// Recorta cada nivel por el lado rojizo de todos sus ejes y decide si
+/// también cabe por el verdoso: si cabe, el lado se alterna entre láminas;
+/// si no (L4–L5: la gama verdosa de sRGB llega a ≈ 0,06), ambas figuras van
+/// por el lado rojizo para no aplastar la escalera. Regla propia.
+List<LadderLevel> _levels(List<double> nominal, List<PlateAxis> axes) => [
+  for (final n in nominal)
+    () {
+      final d = axes.map((a) => ladderMaxDelta(a, reddish, n)).reduce(math.min);
+      final alternates = axes.every(
+        (a) => ladderMaxDelta(a, greenish, d) >= d - 1e-12,
+      );
+      return (delta: d, alternates: alternates);
+    }(),
+];
+
+/// Niveles L1..L5 reales (índice 0 = L1).
+final List<LadderLevel> redGreenLadder = _levels(redGreenLadderNominal, [
+  PlateAxis.protan,
+  PlateAxis.deutan,
+]);
+
+/// Niveles T1..T4 reales (índice 0 = T1).
+final List<LadderLevel> tritanLadder = _levels(tritanLadderNominal, [
+  PlateAxis.tritan,
+]);
+
+// --- Figuras --------------------------------------------------------------
+
+enum FigureShape { circle, cross, triangle }
+
+/// Centro de cada cuadrante en el disco unidad (y hacia abajo): 0 = arriba
+/// izquierda, 1 = arriba derecha, 2 = abajo izquierda, 3 = abajo derecha.
+const double quadrantOffset = 0.43;
+
+/// Semilongitud de la cruz y radio del círculo (relleno): caben en su
+/// cuadrante y en el disco (0,43·√2 + 0,30 < 1). Figuras rellenas o de trazo
+/// grueso, para que tengan unos 35–80 puntos.
+const double figureRadius = 0.30;
+const double circleRadius = 0.28;
+
+/// Grosor del trazo de la cruz: unas 2–3 filas de puntos grandes.
+const double figureStroke = 0.22;
+
+/// Circunradio del triángulo (relleno): a igual tamaño aparente, tiene
+/// menos área que el círculo, así que se agranda un poco.
+const double triangleCircumradius = 0.36;
+
+(double, double) quadrantCenter(int q) => (
+  q.isEven ? -quadrantOffset : quadrantOffset,
+  q < 2 ? -quadrantOffset : quadrantOffset,
+);
+
+/// Cuadrante de un punto del disco unidad.
+int quadrantOf(double x, double y) => (y < 0 ? 0 : 2) + (x < 0 ? 0 : 1);
+
+/// ¿(x, y), relativo al centro de la figura, cae en [shape]?
+bool shapeContains(FigureShape shape, double x, double y) {
+  const r = figureRadius, w = figureStroke;
+  switch (shape) {
+    case FigureShape.circle:
+      return x * x + y * y <= circleRadius * circleRadius;
+    case FigureShape.cross:
+      return (x.abs() <= w / 2 && y.abs() <= r) ||
+          (y.abs() <= w / 2 && x.abs() <= r);
+    case FigureShape.triangle:
+      // Triángulo equilátero relleno, con un vértice arriba y el centroide
+      // en el centro: dentro si la mayor proyección sobre las 3 normales
+      // exteriores no pasa de la apotema (la mitad del circunradio).
+      final a = [
+        y,
+        0.8660254 * x - 0.5 * y,
+        -0.8660254 * x - 0.5 * y,
+      ].reduce(math.max);
+      return a <= triangleCircumradius / 2;
+  }
+}
+
+/// Figura de una lámina de escalera.
+class PlateFigure {
+  const PlateFigure({
+    required this.quadrant,
+    required this.axis,
+    required this.shape,
+    this.side = reddish,
+  });
+  final int quadrant;
+  final PlateAxis axis;
+  final FigureShape shape;
+
+  /// [reddish] o [greenish] (sin efecto en el control acromático).
+  final int side;
+
+  LadderFigure get record => (quadrant: quadrant, axis: axis);
+
+  bool contains(double x, double y) {
+    final (cx, cy) = quadrantCenter(quadrant);
+    return shapeContains(shape, x - cx, y - cy);
+  }
+}
 
 /// Descripción mínima de una lámina: la misma siempre genera los mismos puntos.
 class PlateSpec {
   const PlateSpec._(
     this.kind,
-    this.seed,
-    this.number, {
+    this.seed, {
+    this.number = 0,
     this.altNumber,
     this.delta = 0,
-    this.protanLeft = true,
+    this.level,
+    this.figures = const [],
   });
 
   const PlateSpec.demo({required int seed, required int number})
-    : this._(PlateKind.demo, seed, number);
+    : this._(PlateKind.demo, seed, number: number);
 
   const PlateSpec.transformation({
     required int seed,
@@ -125,7 +286,7 @@ class PlateSpec {
   }) : this._(
          PlateKind.transformation,
          seed,
-         number,
+         number: number,
          altNumber: altNumber,
          delta: transformationDelta,
        );
@@ -134,80 +295,68 @@ class PlateSpec {
     required int seed,
     required int number,
     required double delta,
-  }) : this._(PlateKind.vanishing, seed, number, delta: delta);
+  }) : this._(PlateKind.vanishing, seed, number: number, delta: delta);
 
-  /// Dígito oculto. La simulación de dicrómatas no puede volver invisible
-  /// para la visión normal algo que el dicrómata ve (la simulación es una
-  /// proyección: nunca aumenta una diferencia). Se usa la mejor aproximación
-  /// probada: camuflaje con puntos rojizos y verdosos al azar, que dominan
-  /// en la visión normal y desaparecen para el dicrómata, y la cifra por el
-  /// eje tritán. Las pruebas solo verifican la relación señal/ruido.
-  const PlateSpec.hidden({required int seed, required int number})
-    : this._(PlateKind.hidden, seed, number, delta: hiddenTritanDelta);
-
-  const PlateSpec.tritan({
+  /// Lámina de escalera ([PlateKind.redGreenLadder] o
+  /// [PlateKind.tritanLadder]) de nivel [level] (1..5 o 1..4) con su Δ real.
+  const PlateSpec.ladder({
+    required PlateKind kind,
     required int seed,
-    required int number,
+    required int level,
     required double delta,
-  }) : this._(PlateKind.tritan, seed, number, delta: delta);
+    required List<PlateFigure> figures,
+  }) : this._(kind, seed, level: level, delta: delta, figures: figures);
 
-  /// [protanLeft]: la cifra de la izquierda va sobre la línea protán (la
-  /// pierde el protán) y la de la derecha sobre la deután.
-  const PlateSpec.classification({
+  const PlateSpec.blank({required int seed}) : this._(PlateKind.blank, seed);
+
+  const PlateSpec.ladderDemo({
     required int seed,
-    required int number,
-    required bool protanLeft,
-  }) : this._(
-         PlateKind.classification,
-         seed,
-         number,
-         delta: classificationDelta,
-         protanLeft: protanLeft,
-       );
+    required List<PlateFigure> figures,
+  }) : this._(PlateKind.ladderDemo, seed, figures: figures);
 
   final PlateKind kind;
   final int seed;
 
-  /// Número de la figura principal (0..99).
+  /// Cribado: número de la figura principal (0..99).
   final int number;
 
   /// Transformación: número que lee la visión rojo-verde.
   final int? altNumber;
 
-  /// Δu′v′ de la figura principal.
+  /// Δu′v′ de la figura principal (en la escalera, el Δ real del nivel).
   final double delta;
-  final bool protanLeft;
+
+  /// Escalera: nivel 1 (más tenue) a 5 (rojo-verde) o 4 (tritán).
+  final int? level;
+
+  /// Escalera: figuras en cuadrantes distintos (bit i = figura i).
+  final List<PlateFigure> figures;
 
   /// Casillas del teclado: 1 o 2 cifras. La transformación usa números con
   /// las mismas cifras en ambas figuras.
   int get slots => number >= 10 ? 2 : 1;
 
-  /// Respuesta de la visión normal; null = "No veo número".
-  int? get normalAnswer => kind == PlateKind.hidden ? null : number;
-
-  /// Clasificación: cifra que pierde el protán y la que pierde el deután.
-  int get protanLostDigit => protanLeft ? number ~/ 10 : number % 10;
-  int get deutanLostDigit => protanLeft ? number % 10 : number ~/ 10;
+  /// Cuadrantes con figura.
+  Set<int> get occupied => {for (final f in figures) f.quadrant};
 
   /// Figuras que contienen el punto (x, y) del disco unidad: [firstFigure],
   /// [secondFigure] o ambas.
   int maskAt(double x, double y) {
     switch (kind) {
-      case PlateKind.classification:
-        final (protanSlot, deutanSlot) = protanLeft
-            ? (DigitSlot.left, DigitSlot.right)
-            : (DigitSlot.right, DigitSlot.left);
-        if (slotContains(protanLostDigit, protanSlot, x, y)) {
-          return firstFigure;
-        }
-        return slotContains(deutanLostDigit, deutanSlot, x, y)
-            ? secondFigure
-            : 0;
       case PlateKind.transformation:
         return (numberContains(number, x, y) ? firstFigure : 0) |
             (numberContains(altNumber!, x, y) ? secondFigure : 0);
-      default:
+      case PlateKind.demo || PlateKind.vanishing:
         return numberContains(number, x, y) ? firstFigure : 0;
+      case PlateKind.redGreenLadder ||
+          PlateKind.tritanLadder ||
+          PlateKind.blank ||
+          PlateKind.ladderDemo:
+        var mask = 0;
+        for (final (i, f) in figures.indexed) {
+          if (f.contains(x, y)) mask |= 1 << i;
+        }
+        return mask;
     }
   }
 
@@ -225,9 +374,6 @@ class PlateSpec {
       case PlateKind.vanishing:
         if (first) uv = shiftUv(uv, redGreenDirection, delta);
         uv = shiftUv(uv, tritan, jitter * vanishingTritanJitter);
-      case PlateKind.tritan:
-        if (first) uv = shiftUv(uv, tritan, delta);
-        uv = shiftUv(uv, redGreenDirection, jitter * tritanRedGreenJitter);
       case PlateKind.transformation:
         uv = shiftUv(
           uv,
@@ -244,30 +390,30 @@ class PlateSpec {
           (second ? transformationTritanDelta : 0) +
               jitter * transformationTritanJitter,
         );
-      case PlateKind.hidden:
-        uv = shiftUv(
-          uv,
-          redGreenDirection,
-          alt ? hiddenNoiseDelta : -hiddenNoiseDelta,
-        );
-        if (first) uv = shiftUv(uv, tritan, delta);
-      case PlateKind.classification:
-        // A igual Y del CIE, el protán ve más oscura la cifra rojiza de su
-        // línea (y algo el deután la suya): se corrige Y para que el tipo
-        // que debe perderla la vea con la luminancia del fondo. La visión
-        // normal y el otro tipo deben leerla, así que el cambio no estorba.
-        if (first) {
-          uv = shiftUv(uv, ConfusionAxis.protan.direction, delta);
-          y *= equalLuminanceFactor(uv, Vision.protan);
-        }
-        if (second) {
-          uv = shiftUv(uv, ConfusionAxis.deutan.direction, delta);
-          y *= equalLuminanceFactor(uv, Vision.deutan);
+      case PlateKind.redGreenLadder ||
+          PlateKind.tritanLadder ||
+          PlateKind.blank ||
+          PlateKind.ladderDemo:
+        // Las figuras no se solapan: a lo sumo un bit.
+        for (final (i, f) in figures.indexed) {
+          if (mask & (1 << i) == 0) continue;
+          final (fuv, factor) = figureColor(f.axis, f.side, delta);
+          uv = fuv;
+          y *= factor;
         }
     }
     return uvYToLinear(uv, y);
   }
 }
+
+/// Bisectriz de las direcciones protán y deután (lado rojizo): un Δ por aquí
+/// deja a protanes y deutanes el mismo residuo, ≈ sen 8° · Δ.
+final Uv redGreenDirection = () {
+  final (pu, pv) = ConfusionAxis.protan.direction;
+  final (du, dv) = ConfusionAxis.deutan.direction;
+  final n = math.sqrt(math.pow(pu + du, 2) + math.pow(pv + dv, 2));
+  return ((pu + du) / n, (pv + dv) / n);
+}();
 
 /// Factor de Y que iguala, para [vision], la luminancia de [uv] con la del
 /// gris de fondo.
@@ -298,7 +444,12 @@ class Plate {
   /// cada clase de puntos.
   factory Plate.generate(PlateSpec spec) {
     final random = math.Random(spec.seed);
-    final places = packDots(random, spec.slots == 2 ? 0.85 : 1.0);
+    // Puntos algo menores en los números de 2 cifras y en la escalera, para
+    // que cada cifra o figura tenga puntos suficientes.
+    final places = packDots(
+      random,
+      spec.slots == 2 || spec.kind.quadrants ? 0.85 : 1.0,
+    );
     final masks = [for (final (x, y, _) in places) spec.maskAt(x, y)];
     final argb = List.filled(places.length, 0);
     for (var mask = 0; mask < 4; mask++) {

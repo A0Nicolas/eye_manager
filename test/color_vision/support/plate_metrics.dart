@@ -124,3 +124,26 @@ double colorAccuracy(Plate p, Vision v, [int mask = 1, int other = 0]) {
   }
   return best;
 }
+
+/// Como [uvContrast], con una percepción cualquiera ([see]: RGB lineal →
+/// RGB lineal percibido), p. ej. la de un anómalo de Machado 2009.
+double uvContrastWith(
+  Plate p,
+  Vec3 Function(Vec3) see, [
+  int mask = 1,
+  int other = 0,
+]) {
+  Uv mean(int m) {
+    var (u, w, n) = (0.0, 0.0, 0);
+    for (final d in p.dots) {
+      if (d.mask != m) continue;
+      final (du, dv) = linearToUv(see(argbToLinear(d.argb)));
+      u += du;
+      w += dv;
+      n++;
+    }
+    return (u / n, w / n);
+  }
+
+  return uvDistance(mean(mask), mean(other));
+}

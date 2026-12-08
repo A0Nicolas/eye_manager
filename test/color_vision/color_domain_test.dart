@@ -9,13 +9,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/plate_metrics.dart';
 
-/// Láminas puntuables de 3 pruebas completas, por tipo.
+/// Láminas de 3 catálogos completos (con sus prácticas), por tipo.
 final _byKind = () {
   final m = {for (final k in PlateKind.values) k: <Plate>[]};
   for (var s = 0; s < 3; s++) {
     final exam = ColorExam(math.Random(s));
     m[PlateKind.demo]!.add(Plate.generate(exam.demo));
-    for (final spec in exam.scored) {
+    m[PlateKind.ladderDemo]!.add(Plate.generate(exam.ladderDemo));
+    for (final spec in exam.items) {
       m[spec.kind]!.add(Plate.generate(spec));
     }
   }
@@ -23,6 +24,17 @@ final _byKind = () {
 }();
 
 const _dichromats = [Vision.protan, Vision.deutan];
+
+/// Láminas con figuras en cuadrantes.
+Iterable<Plate> get _ladderPlates => [
+  ..._byKind[PlateKind.redGreenLadder]!,
+  ..._byKind[PlateKind.tritanLadder]!,
+  ..._byKind[PlateKind.ladderDemo]!,
+];
+
+/// Bit de máscara de la figura de [axis] en [p].
+int _maskOf(Plate p, PlateAxis axis) =>
+    1 << p.spec.figures.indexWhere((f) => f.axis == axis);
 
 double _max(Iterable<double> v) => v.reduce(math.max);
 double _min(Iterable<double> v) => v.reduce(math.min);
@@ -38,23 +50,32 @@ void _report(String name, Iterable<double> values) {
 Iterable<(int, int, double, double, double)> _raw(Plate p) =>
     p.dots.map((d) => (d.argb, d.mask, d.x, d.y, d.r));
 
-PlateSummary _summaryOf(List<PlateSpec> specs, int? Function(PlateSpec) a) {
-  final exam = _ExamDriver(specs);
-  return exam.run(a);
-}
-
-/// Recorre un ColorExam real respondiendo con [answer].
-class _ExamDriver {
-  _ExamDriver(this.specs);
-  final List<PlateSpec> specs;
-  PlateSummary run(int? Function(PlateSpec) answer) {
-    final exam = ColorExam(math.Random(7));
-    while (!exam.done) {
-      exam.answer(answer(exam.current));
-    }
-    return exam.summary;
-  }
-}
+/// Lámina de escalera con una figura de [axis] por el lado [side] al nivel
+/// [delta], y un control acromático.
+Plate _ladderPlate(PlateAxis axis, int side, double delta, {int seed = 5}) =>
+    Plate.generate(
+      PlateSpec.ladder(
+        kind: axis == PlateAxis.tritan
+            ? PlateKind.tritanLadder
+            : PlateKind.redGreenLadder,
+        seed: seed,
+        level: 1,
+        delta: delta,
+        figures: [
+          PlateFigure(
+            quadrant: 0,
+            axis: axis,
+            shape: FigureShape.circle,
+            side: side,
+          ),
+          const PlateFigure(
+            quadrant: 3,
+            axis: PlateAxis.achromatic,
+            shape: FigureShape.triangle,
+          ),
+        ],
+      ),
+    );
 
 /// Observador ideal del CCT: acierta por encima de su umbral en cada eje y
 /// adivina (1 de 4) por debajo.
@@ -205,7 +226,7 @@ void main() {
     test('puntos dentro del disco, de varios tamaños y sin solape', () {
       for (final p in [
         _byKind[PlateKind.vanishing]!.first,
-        _byKind[PlateKind.classification]!.first,
+        _byKind[PlateKind.redGreenLadder]!.first,
       ]) {
         expect(p.dots.map((d) => d.r).toSet().length, 5);
         expect(p.dots.length, greaterThan(400));
@@ -225,18 +246,39 @@ void main() {
     });
 
     test('la posición y el tamaño no dependen de la figura', () {
-      List<(double, double, double)> places(int n) => [
-        for (final d in Plate.generate(
-          PlateSpec.vanishing(seed: 4, number: n, delta: 0.03),
-        ).dots)
-          (d.x, d.y, d.r),
+      List<(double, double, double)> places(PlateSpec spec) => [
+        for (final d in Plate.generate(spec).dots) (d.x, d.y, d.r),
       ];
-      expect(places(1), places(8));
+      expect(
+        places(PlateSpec.vanishing(seed: 4, number: 1, delta: 0.03)),
+        places(PlateSpec.vanishing(seed: 4, number: 8, delta: 0.03)),
+      );
+      PlateSpec ladder(int q, FigureShape shape) => PlateSpec.ladder(
+        kind: PlateKind.redGreenLadder,
+        seed: 4,
+        level: 2,
+        delta: 0.03,
+        figures: [
+          PlateFigure(quadrant: q, axis: PlateAxis.protan, shape: shape),
+        ],
+      );
+      expect(
+        places(ladder(0, FigureShape.circle)),
+        places(ladder(3, FigureShape.cross)),
+      );
+      expect(
+        places(ladder(0, FigureShape.circle)),
+        places(PlateSpec.blank(seed: 4)),
+      );
     });
 
-    test('figuras con suficientes puntos y cifras en su lado', () {
-      for (final MapEntry(key: kind, value: plates) in _byKind.entries) {
-        for (final p in plates) {
+    test('cifras con suficientes puntos', () {
+      for (final kind in [
+        PlateKind.demo,
+        PlateKind.vanishing,
+        PlateKind.transformation,
+      ]) {
+        for (final p in _byKind[kind]!) {
           final n = p.dots.where((d) => d.mask & firstFigure != 0).length;
           expect(
             n,
@@ -245,31 +287,63 @@ void main() {
           );
         }
       }
-      for (final p in _byKind[PlateKind.classification]!) {
-        for (final (fig, left) in [
-          (firstFigure, p.spec.protanLeft),
-          (secondFigure, !p.spec.protanLeft),
-        ]) {
-          final dots = p.dots.where((d) => d.mask == fig);
-          expect(dots.length, greaterThan(40));
-          expect(dots.every((d) => left ? d.x < 0 : d.x > 0), isTrue);
+    });
+
+    test('figuras: en su cuadrante, sin tocar los bordes, con 30 puntos o '
+        'más', () {
+      for (final p in _ladderPlates) {
+        for (final (i, f) in p.spec.figures.indexed) {
+          final dots = p.dots.where((d) => d.mask == 1 << i).toList();
+          expect(dots.length, greaterThanOrEqualTo(30), reason: '${f.shape}');
+          for (final d in dots) {
+            expect(quadrantOf(d.x, d.y), f.quadrant);
+            expect(d.x.abs(), greaterThan(0.05));
+            expect(d.y.abs(), greaterThan(0.05));
+          }
+        }
+        expect(
+          p.spec.figures.map((f) => f.quadrant).toSet().length,
+          p.spec.figures.length,
+        );
+      }
+      for (final p in _byKind[PlateKind.blank]!) {
+        expect(p.dots.every((d) => d.mask == 0), isTrue);
+      }
+      // Las 3 formas caben en cualquier cuadrante.
+      for (final shape in FigureShape.values) {
+        for (var q = 0; q < 4; q++) {
+          final p = Plate.generate(
+            PlateSpec.ladder(
+              kind: PlateKind.redGreenLadder,
+              seed: 9,
+              level: 1,
+              delta: 0.02,
+              figures: [
+                PlateFigure(quadrant: q, axis: PlateAxis.deutan, shape: shape),
+              ],
+            ),
+          );
+          final n = p.dots.where((d) => d.mask == firstFigure).length;
+          expect(n, greaterThanOrEqualTo(30), reason: '$shape $q');
         }
       }
     });
 
     test('todos los colores caben en sRGB sin recorte', () {
       for (final plates in _byKind.values) {
-        final spec = plates.first.spec;
-        final masks = plates.first.dots.map((d) => d.mask).toSet();
-        for (final mask in masks) {
-          for (var level = 0; level < noiseLevels; level++) {
-            for (final jitter in [-1.0, 0.0, 1.0]) {
-              for (final alt in [false, true]) {
-                expect(
-                  inGamut(spec.colorOf(mask, level, jitter, alt), 1e-6),
-                  isTrue,
-                  reason: '${spec.kind} $mask $level',
-                );
+        for (final plate in plates) {
+          final spec = plate.spec;
+          final masks = plate.dots.map((d) => d.mask).toSet();
+          for (final mask in masks) {
+            for (var level = 0; level < noiseLevels; level++) {
+              for (final jitter in [-1.0, 0.0, 1.0]) {
+                for (final alt in [false, true]) {
+                  expect(
+                    inGamut(spec.colorOf(mask, level, jitter, alt), 1e-6),
+                    isTrue,
+                    reason: '${spec.kind} ${spec.level} $mask $level',
+                  );
+                }
               }
             }
           }
@@ -277,25 +351,18 @@ void main() {
       }
     });
 
-    // En visión normal la figura no se delata por luminancia. Para un
-    // dicrómata, Viénot cambia la luminancia de los rojos (el protán los ve
-    // más oscuros); solo se exige en las figuras que ese tipo debe perder.
+    // En visión normal la cifra no se delata por luminancia. En la escalera,
+    // la luminancia se iguala para el dicrómata que debe perder cada figura
+    // (como en KAMS): para él, la figura no se delata por brillo.
     test('la luminancia no delata la figura', () {
-      for (final plates in _byKind.values) {
-        for (final p in plates) {
-          // Demostración: por luminancia a propósito. Clasificación: Y
-          // corregida para el tipo que pierde cada cifra (la visión normal
-          // debe leer ambas).
-          if (p.spec.kind == PlateKind.demo ||
-              p.spec.kind == PlateKind.classification) {
-            continue;
-          }
+      for (final kind in [PlateKind.vanishing, PlateKind.transformation]) {
+        for (final p in _byKind[kind]!) {
           for (final mask in [firstFigure, secondFigure]) {
             if (!p.dots.any((d) => d.mask == mask)) continue;
             expect(
               luminanceAccuracy(p, Vision.normal, mask),
               lessThan(0.65),
-              reason: '${p.spec.kind} $mask',
+              reason: '$kind $mask',
             );
           }
         }
@@ -305,22 +372,33 @@ void main() {
           expect(luminanceAccuracy(p, v), lessThan(0.65), reason: '$v');
         }
       }
-      // A igual Y del CIE, el protán ve más oscura la cifra rojiza que pierde
-      // (pérdida de luminancia protán). Como en el CCT, la tapa el ruido:
-      // el desplazamiento medio es menor que un escalón de ruido.
-      for (final p in _byKind[PlateKind.classification]!) {
-        for (final (v, mask) in [
-          (Vision.protan, firstFigure),
-          (Vision.deutan, secondFigure),
+      final ladder = [
+        ..._byKind[PlateKind.redGreenLadder]!,
+        ..._byKind[PlateKind.tritanLadder]!,
+      ];
+      for (final p in ladder) {
+        for (final (axis, v) in [
+          (PlateAxis.protan, Vision.protan),
+          (PlateAxis.deutan, Vision.deutan),
+          (PlateAxis.tritan, Vision.tritan),
         ]) {
+          if (!p.spec.figures.any((f) => f.axis == axis)) continue;
+          final mask = _maskOf(p, axis);
           final f = labs(p, mask, v), b = labs(p, 0, v);
           double meanL(List<Vec3> c) =>
               c.map((x) => x.$1).reduce((a, y) => a + y) / c.length;
           final lightness = b.map((x) => x.$1);
           final step = (_max(lightness) - _min(lightness)) / (noiseLevels - 1);
-          expect((meanL(f) - meanL(b)).abs(), lessThan(step), reason: '$v');
-          expect(luminanceAccuracy(p, v, mask), lessThan(0.72), reason: '$v');
+          expect((meanL(f) - meanL(b)).abs(), lessThan(step / 2));
+          expect(luminanceAccuracy(p, v, mask), lessThan(0.72));
         }
+      }
+      // La figura tritán apenas cambia Y: tampoco se delata en visión normal.
+      for (final p in _byKind[PlateKind.tritanLadder]!) {
+        expect(
+          luminanceAccuracy(p, Vision.normal, _maskOf(p, PlateAxis.tritan)),
+          lessThan(0.65),
+        );
       }
     });
   });
@@ -357,36 +435,6 @@ void main() {
       }
     });
 
-    test('tritán: desaparece solo con la simulación tritán', () {
-      for (final p in _byKind[PlateKind.tritan]!) {
-        final normal = uvContrast(p, Vision.normal);
-        expect(normal, closeTo(p.spec.delta, 0.002));
-        expect(uvContrast(p, Vision.tritan) / normal, lessThan(0.03));
-        expect(colorAccuracy(p, Vision.tritan), lessThan(0.95));
-        for (final v in _dichromats) {
-          expect(uvContrast(p, v) / normal, greaterThan(0.85), reason: '$v');
-          expect(colorAccuracy(p, v), greaterThan(0.99), reason: '$v');
-        }
-      }
-    });
-
-    test('clasificación: cada cifra la pierde solo su tipo', () {
-      for (final p in _byKind[PlateKind.classification]!) {
-        for (final (fig, loses, keeps) in [
-          (firstFigure, Vision.protan, Vision.deutan),
-          (secondFigure, Vision.deutan, Vision.protan),
-        ]) {
-          final normal = uvContrast(p, Vision.normal, fig);
-          expect(normal, closeTo(classificationDelta, 0.002));
-          expect(uvContrast(p, loses, fig) / normal, lessThan(0.02));
-          expect(colorAccuracy(p, loses, fig), lessThan(0.9));
-          expect(uvContrast(p, keeps, fig) / normal, greaterThan(0.25));
-          expect(chromaticSalience(p, keeps, fig), greaterThan(5));
-          expect(colorAccuracy(p, keeps, fig), greaterThan(0.99));
-        }
-      }
-    });
-
     test('transformación: la normal lee A y el rojo-verde lee B', () {
       for (final p in _byKind[PlateKind.transformation]!) {
         // Solo A (1) y solo B (2) contra el fondo (0).
@@ -418,211 +466,343 @@ void main() {
       }
     });
 
-    test('dígito oculto (aproximación): camuflado en normal, claro en '
-        'dicrómata', () {
-      for (final p in _byKind[PlateKind.hidden]!) {
-        expect(chromaticSalience(p, Vision.normal), lessThan(0.8));
+    test('escalera rojo-verde: cada figura la pierde solo su dicrómata', () {
+      final other = <double>[];
+      for (final p in _byKind[PlateKind.redGreenLadder]!) {
+        for (final (axis, loses, keeps) in [
+          (PlateAxis.protan, Vision.protan, Vision.deutan),
+          (PlateAxis.deutan, Vision.deutan, Vision.protan),
+        ]) {
+          final mask = _maskOf(p, axis);
+          final normal = uvContrast(p, Vision.normal, mask);
+          expect(normal, closeTo(p.spec.delta, 0.002));
+          expect(uvContrast(p, loses, mask) / normal, lessThan(0.05));
+          // Figuras pequeñas (30–80 puntos): el mejor de 216 cortes acierta
+          // algo por azar, así que el límite es más holgado que en las cifras.
+          expect(colorAccuracy(p, loses, mask), lessThan(0.95));
+          // El otro dicrómata conserva un residuo (≈ 8° entre las líneas
+          // protán y deután): la ve solo en los niveles altos, como en el
+          // HRR.
+          final residual = uvContrast(p, keeps, mask) / normal;
+          expect(residual, greaterThan(0.12), reason: '$keeps');
+          other.add(residual);
+          expect(
+            uvContrast(p, Vision.tritan, mask) / normal,
+            greaterThan(0.85),
+          );
+        }
+      }
+      _report('escalera RG, residuo para el otro tipo', other);
+    });
+
+    test('escalera tritán: la figura la pierde solo el tritán; el control '
+        'lo ven todos', () {
+      for (final p in _byKind[PlateKind.tritanLadder]!) {
+        final mask = _maskOf(p, PlateAxis.tritan);
+        final normal = uvContrast(p, Vision.normal, mask);
+        expect(normal, closeTo(p.spec.delta, 0.002));
+        expect(uvContrast(p, Vision.tritan, mask) / normal, lessThan(0.05));
         for (final v in _dichromats) {
-          expect(chromaticSalience(p, v), greaterThan(2.5), reason: '$v');
-          expect(colorAccuracy(p, v), greaterThan(0.99));
+          expect(uvContrast(p, v, mask) / normal, greaterThan(0.85));
+          expect(colorAccuracy(p, v, mask), greaterThan(0.99));
+        }
+        final control = _maskOf(p, PlateAxis.achromatic);
+        for (final v in Vision.values) {
+          expect(luminanceAccuracy(p, v, control), greaterThan(0.99));
+          expect(separation(p, v, control), greaterThan(12));
+        }
+      }
+    });
+
+    test('práctica: dos figuras acromáticas que ve todo el mundo', () {
+      for (final p in _byKind[PlateKind.ladderDemo]!) {
+        expect(p.spec.figures, hasLength(2));
+        for (final mask in [firstFigure, secondFigure]) {
+          for (final v in Vision.values) {
+            expect(luminanceAccuracy(p, v, mask), greaterThan(0.99));
+          }
         }
       }
     });
   });
 
-  group('láminas: prueba', () {
-    test('18 puntuables: 4 + 6 + 2 + 2 + 4, clasificación al final', () {
-      final exam = ColorExam(math.Random(3));
-      final kinds = exam.scored.map((s) => s.kind).toList();
-      expect(kinds, hasLength(ColorProtocol.scoredPlates));
-      expect(ColorProtocol.scoredPlates, 18);
-      expect(ColorProtocol.redGreenPlates, 16);
-      int count(PlateKind k) => kinds.where((x) => x == k).length;
-      expect(count(PlateKind.transformation), 4);
-      expect(count(PlateKind.vanishing), 6);
-      expect(count(PlateKind.hidden), 2);
-      expect(count(PlateKind.tritan), 2);
-      expect(count(PlateKind.classification), 4);
+  group('simulación de anómalos (Machado 2009)', () {
+    test('matrices: cada fila suma 1 (conserva el blanco)', () {
+      for (final v in [Vision.protan, Vision.deutan, Vision.tritan]) {
+        for (var k = 0; k <= 10; k++) {
+          final m = machadoMatrix(v, k);
+          for (var r = 0; r < 3; r++) {
+            expect(
+              m[3 * r] + m[3 * r + 1] + m[3 * r + 2],
+              closeTo(1, 2e-5),
+              reason: '$v $k $r',
+            );
+          }
+        }
+      }
+    });
+
+    test('severidad 0 = normal; entre pasos se interpola', () {
+      const c = (0.4, 0.2, 0.1);
+      for (final v in Vision.values) {
+        expect(simulateAnomalous(c, v, 0), c);
+      }
+      final a = simulateAnomalous(c, Vision.protan, 0.2);
+      final b = simulateAnomalous(c, Vision.protan, 0.3);
+      final mid = simulateAnomalous(c, Vision.protan, 0.25);
+      expect(mid.$1, closeTo((a.$1 + b.$1) / 2, 1e-12));
+      expect(mid.$2, closeTo((a.$2 + b.$2) / 2, 1e-12));
+      expect(mid.$3, closeTo((a.$3 + b.$3) / 2, 1e-12));
+    });
+
+    test('el contraste de la figura de su eje baja con la severidad', () {
+      for (final (axis, v) in [
+        (PlateAxis.protan, Vision.protan),
+        (PlateAxis.deutan, Vision.deutan),
+        (PlateAxis.tritan, Vision.tritan),
+      ]) {
+        final p = _ladderPlate(axis, reddish, 0.045);
+        final values = [
+          for (var k = 0; k <= 10; k++)
+            uvContrastWith(
+              p,
+              (c) => simulateAnomalous(c, v, k / 10),
+              firstFigure,
+            ),
+        ];
+        for (var k = 1; k <= 10; k++) {
+          expect(values[k], lessThan(values[k - 1]), reason: '$v $k');
+        }
+        // ignore: avoid_print
+        print(
+          'Machado ${v.name} Δ0,045: '
+          '${values.map((x) => x.toStringAsFixed(4)).join(' ')}',
+        );
+      }
+    });
+  });
+
+  group('catálogo de láminas', () {
+    final exam = ColorExam(math.Random(3));
+    final items = exam.items;
+
+    test('5 de cribado y 18 de escalera, con las prácticas aparte', () {
+      expect(items, hasLength(ColorProtocol.totalPlates));
+      expect(ColorProtocol.totalPlates, 23);
+      final screening = items.take(ColorProtocol.screeningPlates);
+      expect(screening.every((s) => !s.kind.quadrants), isTrue);
       expect(
-        kinds.skip(14).every((k) => k == PlateKind.classification),
+        items
+            .skip(ColorProtocol.screeningPlates)
+            .every((s) => s.kind.quadrants),
         isTrue,
       );
       expect(exam.demo.kind, PlateKind.demo);
-      expect(exam.demo.slots, 2);
+      expect(exam.ladderDemo.kind, PlateKind.ladderDemo);
+      int count(PlateKind k) => items.where((s) => s.kind == k).length;
+      expect(count(PlateKind.vanishing), 3);
+      expect(count(PlateKind.transformation), 2);
+      expect(count(PlateKind.redGreenLadder), 10);
+      expect(count(PlateKind.tritanLadder), 6);
+      expect(count(PlateKind.blank), 2);
+      expect(ColorProtocol.scoredItems, 31);
     });
 
-    test('números de 1 y 2 cifras, dos niveles y lados equilibrados', () {
-      for (var s = 0; s < 10; s++) {
-        final scored = ColorExam(math.Random(s)).scored;
-        final vanishing = scored.where((p) => p.kind == PlateKind.vanishing);
-        expect(vanishing.where((p) => p.slots == 1).length, 3);
-        expect(vanishing.where((p) => p.slots == 2).length, 3);
-        expect(
-          vanishing.where((p) => p.delta == strongVanishingDelta).length,
-          3,
-        );
-        expect(vanishing.where((p) => p.delta == weakVanishingDelta).length, 3);
-        final cls = scored.where((p) => p.kind == PlateKind.classification);
-        expect(cls.where((p) => p.protanLeft).length, 2);
-        for (final p in cls) {
-          expect(p.slots, 2);
-          expect(p.number ~/ 10, isNot(p.number % 10));
-          expect(p.number % 10, isNot(0));
-        }
-        for (final p in scored.where(
-          (p) => p.kind == PlateKind.transformation,
-        )) {
-          expect(p.altNumber, isNot(p.number));
-          expect(p.altNumber! < 10, p.number < 10);
-        }
-        expect(
-          scored
-              .where((p) => p.kind == PlateKind.tritan)
-              .map((p) => p.slots)
-              .toSet(),
-          {1, 2},
-        );
+    test('cribado: desaparición con Δ 0,060, 0,060 y 0,030', () {
+      final deltas = [
+        for (final s in items)
+          if (s.kind == PlateKind.vanishing) s.delta,
+      ]..sort();
+      expect(deltas, [0.030, 0.060, 0.060]);
+      for (final s in items.where((s) => s.kind == PlateKind.transformation)) {
+        expect(transformationPairs, contains((s.number, s.altNumber)));
       }
     });
 
-    test('orden aleatorio, reproducible con el mismo Random', () {
-      List<int> numbers(int s) => [
-        for (final p in ColorExam(math.Random(s)).scored) p.number,
-      ];
-      expect(numbers(5), numbers(5));
-      expect(numbers(5), isNot(numbers(6)));
-    });
-
-    test('visión normal: 16 de 16 y 2 de 2 tritán', () {
-      final s = _summaryOf(const [], (p) => p.normalAnswer);
-      expect(s.redGreenCorrect, 16);
-      expect(s.redGreenTotal, 16);
-      expect(s.scores[ColorPlateGroup.tritan], (correct: 2, total: 2));
-      expect(s.redGreenVerdict, ColorOutcome.normal);
-      expect(s.tritanSignal, isFalse);
-      expect(s.reads.every((r) => r == ClassificationRead.both), isTrue);
-    });
-
-    test('dicrómata rojo-verde típico: suspende el cribado', () {
-      // Lee B en la transformación, nada en la desaparición, la cifra oculta
-      // y solo la cifra que conserva en la clasificación (protán).
-      final s = _summaryOf(
-        const [],
-        (p) => switch (p.kind) {
-          PlateKind.transformation => p.altNumber,
-          PlateKind.vanishing => null,
-          PlateKind.hidden => p.number,
-          PlateKind.classification => p.deutanLostDigit,
-          _ => p.normalAnswer,
-        },
-      );
-      expect(s.redGreenCorrect, 0);
-      expect(s.redGreenVerdict, ColorOutcome.redGreenSuspect);
-      expect(classify(s.reads), ColorType.protan);
-      expect(s.singleReads, 4);
-    });
-
-    test('cortes 13 normal / 11–12 repetir / 10 sospecha', () {
-      for (final (wrong, verdict) in [
-        (0, ColorOutcome.normal),
-        (3, ColorOutcome.normal),
-        (4, ColorOutcome.repeat),
-        (5, ColorOutcome.repeat),
-        (6, ColorOutcome.redGreenSuspect),
+    test('Δ reales: crecientes y recortados a la gama', () {
+      expect(redGreenLadder, hasLength(5));
+      expect(tritanLadder, hasLength(4));
+      for (final (levels, nominal) in [
+        (redGreenLadder, redGreenLadderNominal),
+        (tritanLadder, tritanLadderNominal),
       ]) {
-        var left = wrong;
-        final s = _summaryOf(const [], (p) {
-          if (p.kind.redGreen && left > 0) {
-            left--;
-            return 99;
+        for (var k = 0; k < levels.length; k++) {
+          expect(levels[k].delta, lessThanOrEqualTo(nominal[k] + 1e-12));
+          if (k > 0) expect(levels[k].delta, greaterThan(levels[k - 1].delta));
+        }
+      }
+      // L1–L4 y T1–T4 caben enteros; L5 se recorta (lado rojizo, con la
+      // luminancia igualada) y L4–L5 no caben por el lado verdoso.
+      for (var k = 0; k < 4; k++) {
+        expect(redGreenLadder[k].delta, redGreenLadderNominal[k]);
+        expect(tritanLadder[k].delta, tritanLadderNominal[k]);
+        expect(tritanLadder[k].alternates, isTrue);
+      }
+      expect(redGreenLadder[4].delta, closeTo(0.0819, 0.0005));
+      expect(
+        [for (final l in redGreenLadder) l.alternates],
+        [true, true, true, false, false],
+      );
+      // ignore: avoid_print
+      print(
+        'Δ reales RG: ${redGreenLadder.map((l) => l.delta.toStringAsFixed(4))}'
+        '  tritán: ${tritanLadder.map((l) => l.delta.toStringAsFixed(4))}',
+      );
+    });
+
+    test('rojo-verde: 2 por nivel, protán y deután, lados alternos', () {
+      final rg = items.where((s) => s.kind == PlateKind.redGreenLadder);
+      for (var level = 1; level <= 5; level++) {
+        final plates = rg.where((s) => s.level == level).toList();
+        expect(plates, hasLength(2));
+        for (final s in plates) {
+          expect(s.delta, redGreenLadder[level - 1].delta);
+          expect(
+            {for (final f in s.figures) f.axis},
+            {PlateAxis.protan, PlateAxis.deutan},
+          );
+          expect(s.occupied, hasLength(2));
+        }
+        final protanSides = {
+          for (final s in plates)
+            s.figures.firstWhere((f) => f.axis == PlateAxis.protan).side,
+        };
+        expect(
+          protanSides,
+          redGreenLadder[level - 1].alternates
+              ? {reddish, greenish}
+              : {reddish},
+        );
+        if (redGreenLadder[level - 1].alternates) {
+          for (final s in plates) {
+            expect(s.figures[0].side, -s.figures[1].side);
           }
-          return p.normalAnswer;
-        });
-        expect(s.redGreenCorrect, 16 - wrong);
-        expect(s.redGreenVerdict, verdict, reason: '$wrong fallos');
-      }
-    });
-
-    test('sin respuesta a tiempo: fallo, también en el dígito oculto', () {
-      final exam = ColorExam(math.Random(2));
-      while (!exam.done) {
-        exam.current.kind == PlateKind.hidden
-            ? exam.timeout()
-            : exam.answer(exam.current.normalAnswer);
-      }
-      expect(exam.summary.timeouts, 2);
-      expect(exam.summary.scores[ColorPlateGroup.hidden]!.correct, 0);
-      const hidden = PlateSpec.hidden(seed: 1, number: 4);
-      expect(ColorExam.isCorrect(hidden, null, false), isTrue);
-      expect(ColorExam.isCorrect(hidden, 4, false), isFalse);
-      expect(ColorExam.isCorrect(hidden, null, true), isFalse);
-    });
-
-    test('lectura de la clasificación', () {
-      // 26 con la protán a la izquierda: el protán pierde el 2 y lee 6.
-      const left = PlateSpec.classification(
-        seed: 0,
-        number: 26,
-        protanLeft: true,
-      );
-      const right = PlateSpec.classification(
-        seed: 0,
-        number: 26,
-        protanLeft: false,
-      );
-      for (final (spec, response, read) in [
-        (left, 26, ClassificationRead.both),
-        (left, 6, ClassificationRead.protanOnly),
-        (left, 2, ClassificationRead.deutanOnly),
-        (left, null, ClassificationRead.none),
-        (left, 86, ClassificationRead.protanOnly),
-        (left, 27, ClassificationRead.deutanOnly),
-        (left, 62, ClassificationRead.none),
-        (right, 2, ClassificationRead.protanOnly),
-        (right, 6, ClassificationRead.deutanOnly),
-        (right, 26, ClassificationRead.both),
-      ]) {
-        expect(readClassification(spec, response), read, reason: '$response');
-      }
-    });
-
-    test('regla de clasificación por láminas', () {
-      const p = ClassificationRead.protanOnly;
-      const d = ClassificationRead.deutanOnly;
-      const b = ClassificationRead.both;
-      const n = ClassificationRead.none;
-      for (final (reads, type) in [
-        ([p, p, b, b], ColorType.protan),
-        ([d, d, d, n], ColorType.deutan),
-        ([p, b, b, b], ColorType.undetermined),
-        ([p, p, d, b], ColorType.undetermined),
-        ([b, b, b, b], ColorType.undetermined),
-      ]) {
-        expect(classify(reads), type, reason: '$reads');
-      }
-    });
-
-    test(
-      'reemplazar cambia el número y la semilla, no el tipo ni el nivel',
-      () {
-        final exam = ColorExam(math.Random(9));
-        while (!exam.done) {
-          final old = exam.current;
-          exam.replaceCurrent();
-          final now = exam.current;
-          expect(now.kind, old.kind);
-          expect(now.delta, old.delta);
-          expect(now.slots, old.slots);
-          expect(now.protanLeft, old.protanLeft);
-          expect(now.number, isNot(old.number));
-          expect(now.seed, isNot(old.seed));
-          exam.answer(null);
         }
-        final demo = exam.demo;
-        exam.replaceDemo();
-        expect(exam.demo.number, isNot(demo.number));
-      },
-    );
+      }
+    });
+
+    test('tritán: T1 y T4 por duplicado, cada una con un control', () {
+      final tritan = items.where((s) => s.kind == PlateKind.tritanLadder);
+      expect([for (final s in tritan) s.level!]..sort(), [1, 1, 2, 3, 4, 4]);
+      for (final s in tritan) {
+        expect(
+          {for (final f in s.figures) f.axis},
+          {PlateAxis.tritan, PlateAxis.achromatic},
+        );
+        expect(s.delta, tritanLadder[s.level! - 1].delta);
+      }
+    });
+
+    test('blancas intercaladas: nunca al principio, al final ni seguidas', () {
+      for (var seed = 0; seed < 30; seed++) {
+        final ladder = ColorExam(math.Random(seed)).items
+            .skip(ColorProtocol.screeningPlates)
+            .toList();
+        final blanks = [
+          for (final (i, s) in ladder.indexed)
+            if (s.kind == PlateKind.blank) i,
+        ];
+        expect(blanks, hasLength(2));
+        expect(blanks.first, greaterThan(0));
+        expect(blanks.last, lessThan(ladder.length - 1));
+        expect(blanks.last - blanks.first, greaterThan(1));
+      }
+    });
+
+    test('orden mezclado y reproducible con el mismo Random', () {
+      List<String> order(int seed) => [
+        for (final s in ColorExam(math.Random(seed)).items)
+          '${s.kind.name}${s.level}${s.seed}',
+      ];
+      expect(order(4), order(4));
+      expect(order(4), isNot(order(5)));
+      for (var seed = 0; seed < 10; seed++) {
+        final levels = [
+          for (final s in ColorExam(math.Random(seed)).items)
+            if (s.kind == PlateKind.redGreenLadder) s.level!,
+        ];
+        expect(levels, isNot([...levels]..sort()), reason: 'semilla $seed');
+      }
+    });
+
+    test('registro crudo de cada respuesta', () {
+      final e = ColorExam(math.Random(8));
+      final first = e.current;
+      e.answerNumber(first.number, rtMs: 1200);
+      e.timeout(rtMs: 7000);
+      while (!e.screeningDone) {
+        e.answerNumber(null);
+      }
+      final ladder = e.current;
+      e.answerTaps({2, 0}, rtMs: 2300);
+      final r = e.records;
+      expect(r[0].kind.name, first.kind.name);
+      expect(r[0].number, first.number);
+      expect(r[0].altNumber, first.altNumber);
+      expect(r[0].response, first.number);
+      expect(r[0].rtMs, 1200);
+      expect(r[1].timedOut, isTrue);
+      expect(r[1].response, isNull);
+      final last = r.last;
+      expect(last.kind.name, ladder.kind.name);
+      expect(last.number, isNull);
+      expect(last.level, ladder.level);
+      expect(last.deltaUv, ladder.delta);
+      expect(last.figures, [for (final f in ladder.figures) f.record]);
+      expect(last.tapped, {0, 2});
+      expect(last.rtMs, 2300);
+    });
+
+    test('reemplazar la lámina actual: mismo tipo, nivel y ejes', () {
+      final e = ColorExam(math.Random(2));
+      final number = e.current;
+      e.replaceCurrent();
+      expect(e.current.kind, number.kind);
+      expect(e.current.delta, number.delta);
+      expect(e.current.number, isNot(number.number));
+      while (!e.screeningDone) {
+        e.answerNumber(null);
+      }
+      while (e.current.kind == PlateKind.blank) {
+        e.answerTaps({});
+      }
+      final old = e.current;
+      e.replaceCurrent();
+      final now = e.current;
+      expect(now.kind, old.kind);
+      expect(now.level, old.level);
+      expect(now.delta, old.delta);
+      expect(now.seed, isNot(old.seed));
+      expect(
+        [for (final f in now.figures) (f.axis, f.side)],
+        [for (final f in old.figures) (f.axis, f.side)],
+      );
+      expect(now.occupied, isNot(old.occupied));
+      final demo = e.demo, practice = e.ladderDemo;
+      e.replaceDemo();
+      e.replaceLadderDemo();
+      expect(e.demo.number, isNot(demo.number));
+      expect(e.ladderDemo.seed, isNot(practice.seed));
+    });
+
+    test('resultado: aciertos sobre los ítems puntuables', () {
+      final e = ColorExam(math.Random(6));
+      while (!e.done) {
+        final s = e.current;
+        s.kind.quadrants ? e.answerTaps(s.occupied) : e.answerNumber(s.number);
+      }
+      final r = e.result;
+      expect((r.correct, r.total), (31, 31));
+      expect(r.outcome, ColorOutcome.normal);
+      expect(r.type, isNull);
+      expect(r.severity, isNull);
+      expect(r.records, hasLength(23));
+      expect(r.cct, isNull);
+      expect(r.plateScores, {
+        ColorPlateGroup.vanishing: (correct: 3, total: 3),
+        ColorPlateGroup.transformation: (correct: 2, total: 2),
+      });
+    });
   });
 
   group('prueba adaptativa (CCT)', () {
@@ -878,181 +1058,6 @@ void main() {
         expect(r.severity, severity, reason: '$p/$d/$t');
         expect(r.tritanAbove, tritan, reason: '$p/$d/$t');
       }
-    });
-  });
-
-  group('resultado del bloque de color', () {
-    PlateSummary plates({
-      int rgWrong = 0,
-      int tritanWrong = 0,
-      List<ClassificationRead>? reads,
-    }) {
-      final scores = <ColorPlateGroup, PlateScore>{
-        ColorPlateGroup.transformation: (correct: 4, total: 4),
-        ColorPlateGroup.vanishing: (correct: 6 - rgWrong.clamp(0, 6), total: 6),
-        ColorPlateGroup.hidden: (correct: 2, total: 2),
-        ColorPlateGroup.tritan: (correct: 2 - tritanWrong, total: 2),
-        ColorPlateGroup.classification: (
-          correct: 4 - (rgWrong - 6).clamp(0, 4),
-          total: 4,
-        ),
-      };
-      return PlateSummary(
-        scores: scores,
-        timeouts: 0,
-        reads: reads ?? List.filled(4, ClassificationRead.both),
-      );
-    }
-
-    const normalCct = CctResult(protan: 50, deutan: 60, tritan: 80);
-    const p = ClassificationRead.protanOnly;
-    const b = ClassificationRead.both;
-
-    test('casos a mano', () {
-      for (final (name, summary, cct, outcome, type, severity) in [
-        ('todo normal', plates(), normalCct, ColorOutcome.normal, null, null),
-        (
-          'protán fuerte',
-          plates(rgWrong: 10, reads: [p, p, p, b]),
-          const CctResult(
-            protan: 1100,
-            deutan: 300,
-            tritan: 90,
-            ceilingHit: {ConfusionAxis.protan},
-          ),
-          ColorOutcome.redGreenSuspect,
-          ColorType.protan,
-          ColorSeverity.strong,
-        ),
-        (
-          'CCT moderado basta aunque las láminas pasen',
-          plates(),
-          const CctResult(protan: 80, deutan: 260, tritan: 90),
-          ColorOutcome.redGreenSuspect,
-          ColorType.deutan,
-          ColorSeverity.moderate,
-        ),
-        (
-          'CCT leve y láminas normales: repetir',
-          plates(),
-          const CctResult(protan: 130, deutan: 60, tritan: 90),
-          ColorOutcome.repeat,
-          null,
-          null,
-        ),
-        (
-          'CCT leve y láminas suspendidas: sospecha leve',
-          plates(rgWrong: 7),
-          const CctResult(protan: 130, deutan: 110, tritan: 90),
-          ColorOutcome.redGreenSuspect,
-          ColorType.undetermined,
-          ColorSeverity.mild,
-        ),
-        (
-          'tipo por láminas si el CCT no lo da',
-          plates(rgWrong: 8, reads: [p, p, b, b]),
-          const CctResult(protan: 150, deutan: 120, tritan: 90),
-          ColorOutcome.redGreenSuspect,
-          ColorType.protan,
-          ColorSeverity.mild,
-        ),
-        (
-          'láminas suspendidas y CCT normal: repetir',
-          plates(rgWrong: 8),
-          normalCct,
-          ColorOutcome.repeat,
-          null,
-          null,
-        ),
-        (
-          'láminas intermedias: repetir',
-          plates(rgWrong: 4),
-          normalCct,
-          ColorOutcome.repeat,
-          null,
-          null,
-        ),
-        (
-          'tritán por CCT',
-          plates(tritanWrong: 2),
-          const CctResult(protan: 60, deutan: 70, tritan: 300),
-          ColorOutcome.tritanSuspect,
-          null,
-          null,
-        ),
-        (
-          'láminas tritán falladas y CCT normal: repetir',
-          plates(tritanWrong: 2),
-          normalCct,
-          ColorOutcome.repeat,
-          null,
-          null,
-        ),
-        (
-          '2 controles fallados: repetir',
-          plates(),
-          const CctResult(
-            protan: 50,
-            deutan: 60,
-            tritan: 80,
-            controls: 6,
-            controlsFailed: 2,
-          ),
-          ColorOutcome.repeat,
-          null,
-          null,
-        ),
-        (
-          'sin CCT: láminas suspendidas, gravedad por lecturas sueltas',
-          plates(rgWrong: 10, reads: [p, p, b, b]),
-          null,
-          ColorOutcome.redGreenSuspect,
-          ColorType.protan,
-          ColorSeverity.strong,
-        ),
-      ]) {
-        final r = colorResultOf(summary, cct);
-        expect(r.outcome, outcome, reason: name);
-        expect(r.type, type, reason: name);
-        expect(r.severity, severity, reason: name);
-      }
-    });
-
-    test('guarda aciertos por tipo, umbrales y controles', () {
-      final r = colorResultOf(
-        plates(),
-        const CctResult(
-          protan: 50,
-          deutan: 60,
-          tritan: 80,
-          controls: 7,
-          controlsFailed: 1,
-        ),
-      );
-      expect(r.correct, 16);
-      expect(r.total, 16);
-      expect(r.plateScores[ColorPlateGroup.tritan], (correct: 2, total: 2));
-      expect(r.cct!.tritan, 80);
-      expect(r.cctControls, 7);
-      expect(r.cctControlsFailed, 1);
-      expect(r.cctType, isNull);
-    });
-
-    test('sesiones v4 sin resultado guardado: corte 17/13 de 21', () {
-      expect(const ColorResult(correct: 17).outcome, ColorOutcome.normal);
-      expect(const ColorResult(correct: 14).outcome, ColorOutcome.repeat);
-      expect(
-        const ColorResult(correct: 13).outcome,
-        ColorOutcome.redGreenSuspect,
-      );
-      expect(
-        const ColorResult(
-          correct: 2,
-          total: 16,
-          outcome: ColorOutcome.normal,
-        ).outcome,
-        ColorOutcome.normal,
-      );
     });
   });
 }
