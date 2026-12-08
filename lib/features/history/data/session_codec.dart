@@ -1,5 +1,10 @@
 /// Conversión de una sesión a JSON y de vuelta (Dart puro).
 ///
+/// Versión 6 (fase 3): sensibilidad al contraste por ojo ('contrast') en
+/// lugar de dial y duocromática, y cada lámina de color con su respuesta
+/// ('color.records'). La luz ya no se mide ('lux' null). v5 se lee con el
+/// mismo código.
+///
 /// Versión 5 (fase 2): como la 4, más los campos del nuevo diseño de dial y
 /// duocromática, y del color (catálogo de láminas, CCT, tipo y severidad).
 /// Todos son opcionales al leer, así que v4 se lee con el mismo código.
@@ -21,7 +26,7 @@ import '../../../core/models.dart';
 import '../../questionnaire/domain/cvsq.dart';
 import '../../refraction/domain/refraction.dart';
 
-const int sessionSchemaVersion = 5;
+const int sessionSchemaVersion = 6;
 
 /// Etapas que exigía la app en la versión 1 del formato.
 const v1RequiredStages = {
@@ -78,13 +83,26 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
         'dialDiameterMm': r.dialDiameterMm,
       },
   },
+  if (s.contrast.isNotEmpty)
+    'contrast': {
+      for (final MapEntry(key: e, value: c) in s.contrast.entries)
+        e.name: {
+          'logCsCenti': c.logCsCenti,
+          'ceilingLogCsCenti': c.ceilingLogCsCenti,
+          'atCeiling': c.atCeiling,
+          'distancePauses': c.distancePauses,
+          'faceLost': c.faceLost,
+          'durationMs': c.durationMs,
+          'trials': [for (final t in c.trials) trialToJson(t)],
+        },
+    },
   if (s.color case final c?)
     'color': {
       'correct': c.correct,
       'total': c.total,
       'timeouts': c.timeouts,
       'type': c.type?.name,
-      // Desde la fase 2 (claves opcionales al leer; el formato sigue en v4).
+      // Desde la fase 2 (v5); claves opcionales al leer.
       'severity': c.severity?.name,
       'outcome': c.outcome.name,
       if (c.cct case final t?)
@@ -97,8 +115,45 @@ Map<String, Object?> sessionToJson(SessionResult s) => {
           for (final MapEntry(key: g, value: v) in c.plateScores.entries)
             g.name: [v.correct, v.total],
         },
+      if (c.records.isNotEmpty)
+        'records': [for (final r in c.records) plateRecordToJson(r)],
     },
 };
+
+Map<String, Object?> plateRecordToJson(PlateRecord r) => {
+  'kind': r.kind.name,
+  if (r.number != null) 'number': r.number,
+  if (r.altNumber != null) 'alt': r.altNumber,
+  if (r.level != null) 'level': r.level,
+  'delta': r.deltaUv,
+  if (r.figures.isNotEmpty)
+    'figures': [
+      for (final f in r.figures) {'q': f.quadrant, 'axis': f.axis.name},
+    ],
+  'response': r.response,
+  'tapped': [...r.tapped]..sort(),
+  'timedOut': r.timedOut,
+  'rtMs': r.rtMs,
+};
+
+PlateRecord plateRecordFromJson(Map<Object?, Object?> j) => PlateRecord(
+  kind: PlateRecordKind.values.byName(j['kind']! as String),
+  number: j['number'] as int?,
+  altNumber: j['alt'] as int?,
+  level: j['level'] as int?,
+  deltaUv: _d(j['delta']) ?? 0,
+  figures: [
+    for (final f in j['figures'] as List? ?? const [])
+      (
+        quadrant: (f as Map)['q']! as int,
+        axis: PlateAxis.values.byName(f['axis']! as String),
+      ),
+  ],
+  response: j['response'] as int?,
+  tapped: {for (final q in j['tapped'] as List? ?? const []) q as int},
+  timedOut: j['timedOut'] as bool? ?? false,
+  rtMs: j['rtMs'] as int? ?? 0,
+);
 
 Map<String, Object?> trialToJson(Trial t) => {
   'level': t.level,
@@ -234,6 +289,23 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
             dialDiameterMm: (r['dialDiameterMm'] as num?)?.toDouble(),
           );
   }
+  for (final MapEntry(:key, :value) in (j['contrast'] as Map? ?? {}).entries) {
+    final eye = Eye.values.byName(key as String);
+    final c = value as Map;
+    s.contrast[eye] = ContrastResult(
+      eye: eye,
+      logCsCenti: c['logCsCenti'] as int?,
+      ceilingLogCsCenti: c['ceilingLogCsCenti']! as int,
+      atCeiling: c['atCeiling'] as bool? ?? false,
+      distancePauses: c['distancePauses'] as int? ?? 0,
+      faceLost: c['faceLost'] as bool? ?? false,
+      durationMs: c['durationMs'] as int?,
+      trials: [
+        for (final t in c['trials'] as List? ?? const [])
+          trialFromJson(t as Map),
+      ],
+    );
+  }
   if (j['color'] case final Map<String, Object?> c) {
     s.color = ColorResult(
       correct: c['correct']! as int,
@@ -273,6 +345,10 @@ SessionResult sessionFromJson(Map<String, Object?> j) {
         },
         _ => const {},
       },
+      records: [
+        for (final r in c['records'] as List? ?? const [])
+          plateRecordFromJson(r as Map),
+      ],
     );
   }
   return s;

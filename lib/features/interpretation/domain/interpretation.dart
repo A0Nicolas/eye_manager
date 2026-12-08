@@ -275,7 +275,8 @@ List<InvalidReason> _invalidReasons(SessionResult s) {
       if (c.demo) InvalidReason.demo,
       if (c.distanceCm == null || !Protocol.distanceOk(c.distanceCm!))
         InvalidReason.distance,
-      if (c.lux == null || !Protocol.luxOk(c.lux!)) InvalidReason.light,
+      // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+      // if (c.lux == null || !Protocol.luxOk(c.lux!)) InvalidReason.light,
       if (c.brightness == null || !Protocol.brightnessOk(c.brightness!))
         InvalidReason.brightness,
     ],

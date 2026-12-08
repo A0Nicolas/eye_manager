@@ -133,20 +133,12 @@ void main() {
       [InvalidReason.distance],
     ),
     (
-      const CalibrationResult(distanceCm: 40, lux: 149.9, brightness: 1),
-      [InvalidReason.light],
-    ),
-    (
-      const CalibrationResult(distanceCm: 40, lux: 450.1, brightness: 1),
-      [InvalidReason.light],
-    ),
-    (
       const CalibrationResult(distanceCm: 40, lux: 300, brightness: 0.98),
       [InvalidReason.brightness],
     ),
     (
       const CalibrationResult(),
-      [InvalidReason.distance, InvalidReason.light, InvalidReason.brightness],
+      [InvalidReason.distance, InvalidReason.brightness],
     ),
   ]) {
     test('no válida: $reasons ${c.distanceCm} ${c.lux}', () {
@@ -390,4 +382,20 @@ void main() {
       expect(interpret(refer).recommendation, Recommendation.refer);
     });
   });
+
+  // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+  for (final lux in [null, 5.0, 149.9, 450.1]) {
+    test('la luz ya no invalida: $lux lx', () {
+      final i = interpret(
+        session(
+          calibration: CalibrationResult(
+            distanceCm: 40,
+            lux: lux,
+            brightness: 1,
+          ),
+        ),
+      );
+      expect(i.invalidReasons, isEmpty);
+    });
+  }
 }

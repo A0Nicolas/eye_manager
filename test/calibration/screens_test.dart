@@ -122,7 +122,8 @@ void main() {
       expect(_enabled(tester, 'Continuar'), isTrue);
       await _tap(tester, find.text('Continuar'));
       final r = done.single;
-      expect((r.distanceCm, r.lux, r.brightness, r.demo), (40, 300, 1, false));
+      // Luz desactivada (07/12/2026): ya no se mide.
+      expect((r.distanceCm, r.lux, r.brightness, r.demo), (40, null, 1, false));
       expect(r.valid, isTrue);
       expect((monitor.stops, monitor.disposes), (0, 0));
     });
@@ -157,32 +158,32 @@ void main() {
       });
     }
 
-    for (final (lx, ok) in [
-      (149.0, false),
-      (150.0, true),
-      (450.0, true),
-      (451.0, false),
-    ]) {
-      testWidgets('bloqueo estricto con $lx lx', (tester) async {
+    // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+    for (final lx in [0.0, 149.0, 451.0, 88888.0]) {
+      testWidgets('la luz no bloquea ni se mide: $lx lx', (tester) async {
         device.initialLux = lx;
         await live(tester);
         monitor.emit(DistanceStatus.ok, 40);
         await _wait(tester, 2500);
-        expect(_enabled(tester, 'Continuar'), ok);
+        expect(_enabled(tester, 'Continuar'), isTrue);
+        expect(device.luxOpen, 0);
+        expect(find.text('Poca luz'), findsNothing);
+        expect(find.text('Mucha luz'), findsNothing);
+        await _tap(tester, find.text('Continuar'));
+        expect(done.single.lux, isNull);
       });
     }
 
-    testWidgets('cubrir el sensor bloquea aunque solo avise una vez', (
+    testWidgets('el brillo se sigue revisando sin sensor de luz', (
       tester,
     ) async {
       await live(tester);
       monitor.emit(DistanceStatus.ok, 40);
       await _wait(tester, 2000);
       expect(_enabled(tester, 'Continuar'), isTrue);
-      device.lux$!.add(0);
-      await _wait(tester, 1000);
-      expect(_enabled(tester, 'Continuar'), isFalse);
-      expect(find.text('Poca luz'), findsOneWidget);
+      device.applied = 0.2;
+      await _wait(tester, 1200);
+      expect(device.applied, 1.0);
     });
 
     testWidgets('brillo que no se aplica bloquea y se avisa', (tester) async {
@@ -278,13 +279,13 @@ void main() {
       });
     }
 
-    testWidgets('sin sensor de luz bloquea y lo explica', (tester) async {
+    testWidgets('sin sensor de luz no bloquea', (tester) async {
       device.luxThrows = true;
       await live(tester);
       monitor.emit(DistanceStatus.ok, 40);
       await _wait(tester, 2500);
-      expect(_enabled(tester, 'Continuar'), isFalse);
-      expect(find.text('Sin sensor'), findsOneWidget);
+      expect(_enabled(tester, 'Continuar'), isTrue);
+      expect(find.text('Sin sensor'), findsNothing);
     });
 
     testWidgets('segundo plano reinicia la espera', (tester) async {
@@ -349,7 +350,7 @@ void main() {
       monitor.emit(DistanceStatus.tooFar, 60);
       await demo(tester);
       await _tap(tester, find.text('Continuar en modo demo'));
-      expect((done.single.distanceCm, done.single.lux), (60, 90));
+      expect((done.single.distanceCm, done.single.lux), (60, null));
     });
 
     testWidgets('demo sin cámara, sensor ni brillo', (tester) async {
@@ -489,55 +490,25 @@ void main() {
       expect((monitor.stops, monitor.disposes), (0, 0));
     });
 
-    for (final (lx, ok) in [
-      (149.0, false),
-      (150.0, true),
-      (450.0, true),
-      (451.0, false),
-    ]) {
-      testWidgets('exige luz: $lx lx', (tester) async {
+    // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+    for (final lx in [0.0, 149.0, 451.0]) {
+      testWidgets('la luz no bloquea: $lx lx', (tester) async {
         device.initialLux = lx;
         await _pump(tester, check());
         monitor.emit(DistanceStatus.ok, 40);
-        await _wait(tester, 2500);
-        expect(
-          find.text('Tápate el ojo izquierdo').evaluate().length,
-          ok ? 1 : 0,
-        );
-        if (!ok) {
-          expect(find.text(lx < 150 ? 'Poca luz' : 'Mucha luz'), findsOne);
-        }
+        await _wait(tester, 1100);
+        expect(find.text('Tápate el ojo izquierdo'), findsOne);
+        expect(find.text('Poca luz'), findsNothing);
       });
     }
 
-    testWidgets('perder la luz reinicia la espera', (tester) async {
-      await _pump(tester, check());
-      device.lux$!.add(50);
-      await _wait(tester, 1000);
-      monitor.emit(DistanceStatus.ok, 40);
-      await _wait(tester, 2000);
-      expect(find.text('Comprueba la distancia'), findsOne);
-      device.lux$!.add(300);
-      await _wait(tester, 2000);
-      expect(find.text('Tápate el ojo izquierdo'), findsOne);
-    });
-
-    testWidgets('sin sensor bloquea con mensaje claro', (tester) async {
+    testWidgets('sin sensor de luz no bloquea', (tester) async {
       device.luxThrows = true;
       await _pump(tester, check());
       monitor.emit(DistanceStatus.ok, 40);
-      await _wait(tester, 2500);
-      expect(find.text('Comprueba la distancia'), findsOne);
-      expect(find.textContaining('no es posible continuar'), findsOne);
-    });
-
-    testWidgets('el sensor falla a mitad: bloquea', (tester) async {
-      await _pump(tester, check());
-      device.lux$!.addError(StateError('sensor'));
-      monitor.emit(DistanceStatus.ok, 40);
-      await _wait(tester, 2500);
-      expect(find.text('Sin sensor'), findsOne);
-      expect(find.text('Comprueba la distancia'), findsOne);
+      await _wait(tester, 1100);
+      expect(find.text('Tápate el ojo izquierdo'), findsOne);
+      expect(find.textContaining('no es posible continuar'), findsNothing);
     });
 
     testWidgets('en demo la luz no bloquea', (tester) async {
@@ -548,35 +519,8 @@ void main() {
       expect(find.text('Tápate el ojo izquierdo'), findsOne);
     });
 
-    testWidgets('tapado no se vigila la luz; al retroceder sí', (tester) async {
-      await _pump(tester, check());
-      expect(device.luxOpen, 1);
-      monitor.emit(DistanceStatus.ok, 40);
-      await _wait(tester, 1100);
-      expect(device.luxOpen, 0);
-      await _wait(tester, 2000);
-      expect(find.text('Tápate el ojo izquierdo'), findsOne);
-      monitor.emit(DistanceStatus.tooFar, 60);
-      await _wait(tester, 1100);
-      expect(device.luxOpen, 1);
-      await tester.pumpWidget(const SizedBox());
-      expect(device.luxOpen, 0);
-      expect(device.luxMax, 1);
-    });
-
-    testWidgets('segundo plano suelta el sensor y no lo duplica', (
-      tester,
-    ) async {
-      await _pump(tester, check());
-      await _background(tester);
-      expect(device.luxOpen, 0);
-      await _foreground(tester);
-      expect((device.luxOpen, device.luxMax), (1, 1));
-    });
-
-    testWidgets('cambiar de pantalla no solapa suscripciones', (tester) async {
+    testWidgets('nunca abre el sensor de luz', (tester) async {
       await live(tester);
-      expect(device.luxOpen, 1);
       // Las dos pantallas coexisten durante un cambio de etapa.
       await tester.pumpWidget(
         MaterialApp(
@@ -585,7 +529,11 @@ void main() {
         ),
       );
       await tester.pump(_sec);
-      expect((device.luxOpen, device.luxMax), (1, 1));
+      monitor.emit(DistanceStatus.ok, 40);
+      await _wait(tester, 1100);
+      await _background(tester);
+      await _foreground(tester);
+      expect((device.luxOpen, device.luxMax), (0, 0));
     });
 
     testWidgets('fija el brillo al montarse y al volver', (tester) async {
@@ -616,12 +564,12 @@ void main() {
         expect(find.textContaining('Tápate'), findsNothing);
       });
 
-      testWidgets('también exige la luz', (tester) async {
+      testWidgets('tampoco exige la luz', (tester) async {
         device.initialLux = 100;
         await _pump(tester, check(eye: null, coverEye: false));
         monitor.emit(DistanceStatus.ok, 40);
-        await _wait(tester, 2500);
-        expect(ready, 0);
+        await _wait(tester, 1100);
+        expect(ready, 1);
       });
 
       testWidgets('demo: Saltar avisa una sola vez', (tester) async {
@@ -712,7 +660,7 @@ void main() {
           await _tap(tester, find.text('Permitir cámara y medir'));
           for (final s in DistanceStatus.values) {
             for (final lx in [0.0, 300.0, 88888.0]) {
-              device.lux$!.add(lx);
+              device.lux$?.add(lx); // Luz desactivada: el sensor ya no se abre.
               monitor.emit(s, 100);
               await _wait(tester, 1000);
               expect(tester.takeException(), isNull, reason: '$s $lx');
@@ -732,7 +680,7 @@ void main() {
             ..brightnessThrows = true;
           await _pump(tester, screen(), size: size, scale: scale);
           await demo(tester);
-          expect(find.text('Sin sensor'), findsOneWidget);
+          expect(find.text('Sin sensor'), findsNothing);
           expect(tester.takeException(), isNull);
         });
 
@@ -783,7 +731,9 @@ void main() {
             );
             for (final s in DistanceStatus.values) {
               for (final lx in [0.0, 88888.0]) {
-                device.lux$!.add(lx);
+                device.lux$?.add(
+                  lx,
+                ); // Luz desactivada: el sensor ya no se abre.
                 monitor.emit(s, 100);
                 await _wait(tester, 800);
                 expect(tester.takeException(), isNull, reason: '$s $lx');

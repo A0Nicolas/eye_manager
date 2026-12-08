@@ -215,7 +215,7 @@ void main() {
     });
 
     test('refracción: campos opcionales del estímulo, misma versión', () {
-      expect(sessionSchemaVersion, 5);
+      expect(sessionSchemaVersion, greaterThanOrEqualTo(5));
       final s = SessionResult(code: 'EM-R', date: DateTime(2026, 12, 7));
       s.refraction[Eye.left] = refractionResult(
         Eye.left,

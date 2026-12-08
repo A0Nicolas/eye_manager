@@ -89,8 +89,11 @@ class CalibrationResult {
   bool get conditionsMet =>
       distanceCm != null &&
       Protocol.distanceOk(distanceCm!) &&
-      lux != null &&
-      Protocol.luxOk(lux!) &&
+      // Luz desactivada: evaluación en aula (decisión 07/12/2026). La luz
+      // ya no se mide ni se exige; [lux] solo se conserva para leer
+      // sesiones antiguas.
+      // lux != null &&
+      // Protocol.luxOk(lux!) &&
       brightness != null &&
       Protocol.brightnessOk(brightness!);
 
@@ -230,6 +233,103 @@ class RefractionResult {
   final double? dialDiameterMm;
 }
 
+/// Sensibilidad al contraste de un ojo (features/contrast). Reemplaza al
+/// dial y la duocromática desde la fase 3 (07/12/2026).
+class ContrastResult {
+  const ContrastResult({
+    required this.eye,
+    required this.logCsCenti,
+    required this.ceilingLogCsCenti,
+    this.atCeiling = false,
+    this.trials = const [],
+    this.distancePauses = 0,
+    this.faceLost = false,
+    this.durationMs,
+  });
+  final Eye eye;
+
+  /// Último nivel aprobado, en centésimas de logCS (150 = 1,50); null = no
+  /// aprobó ni el primer nivel.
+  final int? logCsCenti;
+
+  /// Nivel más alto que la pantalla puede mostrar en esta prueba.
+  final int ceilingLogCsCenti;
+
+  /// Aprobó el nivel más alto: la sensibilidad real puede ser mayor
+  /// ("≥ techo").
+  final bool atCeiling;
+
+  /// Ensayos: [Trial.level] en centésimas de logCS; el estímulo es la
+  /// orientación de la abertura.
+  final List<Trial> trials;
+  final int distancePauses;
+  final bool faceLost;
+  final int? durationMs;
+}
+
+/// Eje de una figura de lámina.
+enum PlateAxis { protan, deutan, tritan, achromatic }
+
+/// Figura de una lámina de escalera: su cuadrante (0 = arriba izquierda,
+/// 1 = arriba derecha, 2 = abajo izquierda, 3 = abajo derecha) y su eje.
+typedef LadderFigure = ({int quadrant, PlateAxis axis});
+
+/// Tipos de lámina del catálogo de la fase 3.
+enum PlateRecordKind {
+  /// Cribado con números.
+  vanishing,
+  transformation,
+
+  /// Escalera de saturación (figuras en cuadrantes).
+  redGreenLadder,
+  tritanLadder,
+
+  /// Lámina sin figuras: cualquier respuesta resta validez.
+  blank,
+}
+
+/// Una lámina puntuable mostrada y su respuesta cruda. El análisis se
+/// recalcula al leer (features/color_vision/domain/color_profile.dart).
+class PlateRecord {
+  const PlateRecord({
+    required this.kind,
+    this.number,
+    this.altNumber,
+    this.level,
+    this.deltaUv = 0,
+    this.figures = const [],
+    this.response,
+    this.tapped = const {},
+    this.timedOut = false,
+    this.rtMs = 0,
+  });
+  final PlateRecordKind kind;
+
+  /// Cribado: número que lee la visión normal y, en transformación, el que
+  /// suele leer una dificultad rojo-verde.
+  final int? number;
+  final int? altNumber;
+
+  /// Escalera: nivel 1 (más tenue) a 5 (rojo-verde) o 4 (tritán).
+  final int? level;
+
+  /// Saturación real de las figuras de color, en Δu′v′ desde el gris.
+  final double deltaUv;
+  final List<LadderFigure> figures;
+
+  /// Cribado: número escrito; null = "No veo número".
+  final int? response;
+
+  /// Escalera y lámina en blanco: cuadrantes tocados; vacío = "No veo
+  /// ninguna".
+  final Set<int> tapped;
+  final bool timedOut;
+  final int rtMs;
+
+  /// ¿Vio la figura [f]? (tocó su cuadrante y respondió a tiempo).
+  bool saw(LadderFigure f) => !timedOut && tapped.contains(f.quadrant);
+}
+
 enum ColorOutcome { normal, repeat, redGreenSuspect, tritanSuspect }
 
 enum ColorType { protan, deutan, undetermined }
@@ -274,6 +374,7 @@ class ColorResult {
     this.cctType,
     this.cctControls = 0,
     this.cctControlsFailed = 0,
+    this.records = const [],
   }) : _outcome = outcome; // ignore: prefer_initializing_formals
 
   /// Láminas rojo-verde acertadas de [total] (sesiones v4: 21 láminas).
@@ -298,6 +399,10 @@ class ColorResult {
   final ColorType? cctType;
   final int cctControls;
   final int cctControlsFailed;
+
+  /// Cada lámina puntuable con su respuesta (fase 3, sesiones v6). Vacío en
+  /// sesiones antiguas: entonces valen [plateScores] y [cct].
+  final List<PlateRecord> records;
 
   /// Resultado guardado; las sesiones v4 no lo guardaban y se recalcula con
   /// el corte 17/13 de 21 láminas (regla propia del prototipo).
@@ -379,7 +484,14 @@ class QuestionnaireResult {
 }
 
 /// Etapas que pueden ser obligatorias en una evaluación.
-enum SessionStage { questionnaire, calibration, acuity, refraction, color }
+enum SessionStage {
+  questionnaire,
+  calibration,
+  acuity,
+  refraction,
+  contrast,
+  color,
+}
 
 /// Todo lo obtenido en una evaluación. Se guarda en el historial al llegar al
 /// resultado.
@@ -398,6 +510,8 @@ class SessionResult {
     SessionStage.questionnaire,
     SessionStage.calibration,
     SessionStage.acuity,
+    // Fase 3: el agente dev-contraste cambia refraction por contrast al
+    // integrar la nueva prueba en el flujo.
     SessionStage.refraction,
     SessionStage.color,
   };
@@ -411,7 +525,10 @@ class SessionResult {
   QuestionnaireResult? questionnaire;
   CalibrationResult? calibration;
   final Map<Eye, AcuityResult> acuity = {};
+
+  /// Dial y duocromática: solo sesiones anteriores a la fase 3.
   final Map<Eye, RefractionResult> refraction = {};
+  final Map<Eye, ContrastResult> contrast = {};
   ColorResult? color;
 
   bool has(SessionStage stage) => switch (stage) {
@@ -419,6 +536,7 @@ class SessionResult {
     SessionStage.calibration => calibration != null,
     SessionStage.acuity => acuity.length == 2,
     SessionStage.refraction => refraction.length == 2,
+    SessionStage.contrast => contrast.length == 2,
     SessionStage.color => color != null,
   };
 

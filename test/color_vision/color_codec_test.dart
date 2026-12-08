@@ -32,7 +32,7 @@ void main() {
         ),
       ),
     );
-    expect(json['v'], 5);
+    expect(json['v'], sessionSchemaVersion);
     final c = json['color']! as Map<String, Object?>;
     expect(c['severity'], 'strong');
     expect(c['outcome'], 'redGreenSuspect');

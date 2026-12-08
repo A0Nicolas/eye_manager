@@ -6,7 +6,8 @@ import '../../../core/models.dart';
 import '../../../design/design.dart';
 import 'camera_problem.dart';
 import 'hold.dart';
-import 'lux_watcher.dart';
+
+// import 'lux_watcher.dart'; // Luz desactivada (07/12/2026).
 
 /// Antes de cada prueba: distancia y luz correctas con ambos ojos destapados
 /// y, si [coverEye], la indicación de cuál tapar. Inicia [monitor], pero no lo
@@ -48,7 +49,8 @@ class _DistanceCheckViewState extends State<DistanceCheckView>
 
   /// Con un ojo tapado, perder el rostro es normal; moverse de sitio no.
   late final _moved = Hold(DistanceCheckView.hold, () => _setChecked(false));
-  late final _lux = LuxWatcher(_refresh);
+  // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+  // late final _lux = LuxWatcher(_refresh);
   bool _checked = false;
   bool _skipped = false;
   bool _background = false;
@@ -93,7 +95,7 @@ class _DistanceCheckViewState extends State<DistanceCheckView>
     widget.monitor.removeListener(_refresh);
     _ok.cancel();
     _moved.cancel();
-    _lux.stop();
+    // _lux.stop(); // Luz desactivada: evaluación en aula (decisión 07/12/2026).
     super.dispose();
   }
 
@@ -119,11 +121,12 @@ class _DistanceCheckViewState extends State<DistanceCheckView>
   /// La luz solo se vigila con los dos ojos destapados: después, la mano hace
   /// sombra sobre el sensor.
   void _syncLux() {
-    if (_checked || _background || _done) {
-      _lux.stop();
-    } else {
-      _lux.start(widget.device);
-    }
+    // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+    // if (_checked || _background || _done) {
+    //   _lux.stop();
+    // } else {
+    //   _lux.start(widget.device);
+    // }
   }
 
   void _pass() => widget.coverEye ? _setChecked(true) : _finish();
@@ -144,11 +147,9 @@ class _DistanceCheckViewState extends State<DistanceCheckView>
         s == DistanceStatus.ok && cm != null && Protocol.distanceOk(cm);
     final out = s == DistanceStatus.tooClose || s == DistanceStatus.tooFar;
     _ok.update(
-      !_checked &&
-          !_background &&
-          !_done &&
-          inRange &&
-          (widget.demo || _lux.ok),
+      !_checked && !_background && !_done && inRange,
+      // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+      // && (widget.demo || _lux.ok),
     );
     _moved.update(_checked && !_skipped && !_background && !_done && out);
     setState(() {});
@@ -188,11 +189,11 @@ class _DistanceCheckViewState extends State<DistanceCheckView>
         Text(
           widget.coverEye
               ? 'Con los dos ojos destapados, mira de frente y mantén el '
-                    'teléfono a 40 cm. Avanzará solo cuando la distancia y la '
-                    'luz sean correctas.'
+                    'teléfono a 40 cm. Avanzará solo cuando la distancia sea '
+                    'correcta.'
               : 'Esta prueba se hace con ambos ojos abiertos. Mira de frente '
                     'y mantén el teléfono a 40 cm. Avanzará solo cuando la '
-                    'distancia y la luz sean correctas.',
+                    'distancia sea correcta.',
           style: AppText.body,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -201,15 +202,16 @@ class _DistanceCheckViewState extends State<DistanceCheckView>
           distanceCm: widget.monitor.distanceCm,
         ),
         CameraProblem(monitor: widget.monitor, device: widget.device),
-        const SizedBox(height: AppSpacing.md),
-        LuxTile(
-          watcher: _lux,
-          failedHint: widget.demo
-              ? 'No se puede leer la luz. En modo demo puedes continuar.'
-              : 'No se puede leer la luz, así que no es posible continuar. '
-                    'Sal de la app y vuelve a entrar; si sigue igual, este '
-                    'teléfono solo sirve en modo demo.',
-        ),
+        // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+        // const SizedBox(height: AppSpacing.md),
+        // LuxTile(
+        //   watcher: _lux,
+        //   failedHint: widget.demo
+        //       ? 'No se puede leer la luz. En modo demo puedes continuar.'
+        //       : 'No se puede leer la luz, así que no es posible continuar. '
+        //             'Sal de la app y vuelve a entrar; si sigue igual, este '
+        //             'teléfono solo sirve en modo demo.',
+        // ),
       ],
     ),
   );

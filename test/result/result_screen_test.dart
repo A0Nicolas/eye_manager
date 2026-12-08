@@ -239,7 +239,8 @@ void main() {
     correct: 3,
     type: type,
   );
-  const dark = CalibrationResult(distanceCm: 40, lux: 50, brightness: 1);
+  // No válida por distancia (la luz ya no invalida desde el 07/12/2026).
+  const dark = CalibrationResult(distanceCm: 60, lux: 300, brightness: 1);
 
   // En una sesión no válida ningún texto empieza por una clasificación.
   final classified = RegExp(

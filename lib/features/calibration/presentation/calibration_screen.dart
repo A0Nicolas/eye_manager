@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/device_service.dart';
@@ -11,7 +13,8 @@ import 'hold.dart';
 import 'lux_watcher.dart';
 import 'ruler_adjust_screen.dart';
 
-/// Calibración: exige distancia, brillo y luz correctos para continuar. Inicia
+/// Calibración: exige distancia y brillo correctos para continuar (la luz se
+/// desactivó el 07/12/2026: evaluación en aula). Inicia
 /// [monitor], pero no lo detiene ni lo destruye: es de la app.
 class CalibrationScreen extends StatefulWidget {
   const CalibrationScreen({
@@ -35,12 +38,15 @@ class CalibrationScreen extends StatefulWidget {
 
 class _CalibrationScreenState extends State<CalibrationScreen>
     with WidgetsBindingObserver {
-  /// En muestras de luz: 1 s y 2 s.
+  /// En ticks de 200 ms: 1 s y 2 s.
   static const _brightnessEvery = 5;
   static const _filtersEvery = 10;
 
   late final _hold = Hold(CalibrationScreen.hold, _refresh);
-  late final _light = LuxWatcher(_onTick);
+  // Luz desactivada: evaluación en aula (decisión 07/12/2026). El sensor de luz marcaba
+  // el ritmo de las revisiones de brillo; ahora lo hace un temporizador.
+  // late final _light = LuxWatcher(_onTick);
+  Timer? _ticker;
   int _ticks = 0;
 
   double? _brightness;
@@ -75,7 +81,9 @@ class _CalibrationScreenState extends State<CalibrationScreen>
       _brightness != null &&
       Protocol.brightnessOk(_brightness!) &&
       (_filters?.isEmpty ?? false);
-  bool get _allOk => _distanceOk && _light.ok && _brightnessOk;
+  // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+  // bool get _allOk => _distanceOk && _light.ok && _brightnessOk;
+  bool get _allOk => _distanceOk && _brightnessOk;
 
   @override
   void initState() {
@@ -121,13 +129,16 @@ class _CalibrationScreenState extends State<CalibrationScreen>
   void _resume() {
     _ticks = 0;
     _filters = null;
-    _light.start(widget.device);
+    // _light.start(widget.device);
+    _ticker ??= Timer.periodic(LuxWatcher.tick, (_) => _onTick());
     _checkBrightness();
     _checkFilters();
   }
 
   void _pause() {
-    _light.stop();
+    // _light.stop();
+    _ticker?.cancel();
+    _ticker = null;
     _hold.cancel();
   }
 
@@ -190,7 +201,8 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     widget.onDone(
       CalibrationResult(
         distanceCm: _distance,
-        lux: _light.lux,
+        // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+        // lux: _light.lux,
         brightness: _brightness,
         demo: _demo,
       ),
@@ -244,7 +256,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
         const PhoneDistanceIllustration(),
         const SizedBox(height: AppSpacing.md),
         const Text(
-          'Vamos a comprobar la distancia, el brillo y la luz. Sostén el '
+          'Vamos a comprobar la distancia y el brillo. Sostén el '
           'teléfono frente a tus ojos, a 40 cm.',
           style: AppText.body,
         ),
@@ -309,12 +321,13 @@ class _CalibrationScreenState extends State<CalibrationScreen>
         const SizedBox(height: AppSpacing.md),
         _brightnessTile(),
         const SizedBox(height: AppSpacing.md),
-        LuxTile(
-          watcher: _light,
-          failedHint:
-              'No se puede leer la luz en este teléfono. Solo puedes '
-              'continuar en modo demo.',
-        ),
+        // Luz desactivada: evaluación en aula (decisión 07/12/2026).
+        // LuxTile(
+        //   watcher: _light,
+        //   failedHint:
+        //       'No se puede leer la luz en este teléfono. Solo puedes '
+        //       'continuar en modo demo.',
+        // ),
         const SizedBox(height: AppSpacing.lg),
         if (_rulerAdjusted) ...[
           const NoticeBanner(
@@ -348,7 +361,7 @@ class _CalibrationScreenState extends State<CalibrationScreen>
     final missing = [
       if (!_distanceOk) 'la distancia',
       if (!_brightnessOk) 'el brillo',
-      if (!_light.ok) 'la luz',
+      // if (!_light.ok) 'la luz', // Luz desactivada: evaluación en aula (decisión 07/12/2026).
     ];
     final last = missing.removeLast();
     return 'Falta: '
