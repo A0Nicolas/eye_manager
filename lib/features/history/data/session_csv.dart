@@ -5,6 +5,7 @@
 /// con el examen de referencia del piloto.
 library;
 
+import '../../color_vision/domain/color_profile.dart';
 import '../../../core/models.dart';
 import '../../interpretation/domain/interpretation.dart';
 import '../../result/domain/report_text.dart';
@@ -44,6 +45,16 @@ final csvHeader = List<String>.unmodifiable([
   'color_resultado',
   'color_tipo',
   'color_severidad',
+  'color_perfil_tipo',
+  'color_grado',
+  'color_confianza',
+  'iee_protan',
+  'iee_deutan',
+  'iee_tritan',
+  'umbral_protan',
+  'umbral_deutan',
+  'umbral_tritan',
+  'color_validez',
   'cvsq_puntaje',
   'cvsq_positivo',
   'edad_rango',
@@ -110,6 +121,7 @@ List<String> sessionRow(SessionResult s) {
     i.color?.outcome.name ?? '',
     i.color?.type?.name ?? '',
     i.color?.severity?.name ?? '',
+    ..._profileCells(s.color),
     '${s.questionnaire?.score ?? ''}',
     if (s.questionnaire case final q?) _bool(q.positive) else '',
     s.questionnaire?.ageRange.name ?? '',
@@ -117,6 +129,21 @@ List<String> sessionRow(SessionResult s) {
     if (s.questionnaire?.correctionOn case final on?) _bool(on) else '',
   ];
   return [...row, for (var k = row.length; k < csvHeader.length; k++) ''];
+}
+
+/// Perfil por eje de la escalera de saturación (vacío en sesiones viejas).
+List<String> _profileCells(ColorResult? c) {
+  final p = c == null ? null : colorProfileOf(c);
+  if (p == null) return List.filled(10, '');
+  const axes = [PlateAxis.protan, PlateAxis.deutan, PlateAxis.tritan];
+  return [
+    p.type.name,
+    p.grade?.name ?? '',
+    p.confidence.name,
+    for (final a in axes) '${p.errorIndex[a] ?? 0}',
+    for (final a in axes) '${p.thresholdLevel[a] ?? ''}',
+    _bool(p.reliable),
+  ];
 }
 
 String _escape(String v) =>

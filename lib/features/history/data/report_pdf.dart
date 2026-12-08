@@ -19,7 +19,13 @@ String latin1Pdf(String s) => s
     .replaceAll('′', "'")
     .replaceAll('×', 'x')
     .replaceAll('±', '+/-')
-    .replaceAll('Δ', 'Delta ');
+    .replaceAll('Δ', 'Delta ')
+    .replaceAll('−', '-')
+    .replaceAll('→', '->')
+    .replaceAll('✓', 'si')
+    .replaceAll('✗', 'no')
+    // Cualquier otro carácter fuera de Latin-1 se vería como un hueco.
+    .replaceAll(RegExp('[^\x00-\xFF]'), '?');
 
 pw.Widget pdfText(String s, {pw.TextStyle? style}) =>
     pw.Text(latin1Pdf(s), style: style);
@@ -27,26 +33,30 @@ pw.Widget pdfText(String s, {pw.TextStyle? style}) =>
 /// Estilos compartidos por las dos páginas.
 final class PdfStyles {
   static final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold);
-  static const small = pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700);
+  static const small = pw.TextStyle(fontSize: 8, color: PdfColors.grey700);
   static const body = pw.TextStyle(fontSize: 10);
 
   static pw.Widget section(String title) => pw.Padding(
-    padding: const pw.EdgeInsets.only(top: 10, bottom: 4),
+    padding: const pw.EdgeInsets.only(top: 8, bottom: 3),
     child: pdfText(title, style: bold.copyWith(fontSize: 12.5)),
   );
 
   static pw.Widget table(
     List<List<String>> rows, {
     Map<int, pw.TableColumnWidth>? widths,
+    double fontSize = 9.5,
   }) => pw.TableHelper.fromTextArray(
     data: [
       for (final r in rows) [for (final v in r) latin1Pdf(v)],
     ],
-    headerStyle: bold.copyWith(fontSize: 9.5),
-    cellStyle: const pw.TextStyle(fontSize: 9.5),
+    headerStyle: bold.copyWith(fontSize: fontSize),
+    cellStyle: pw.TextStyle(fontSize: fontSize),
     headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
     cellAlignment: pw.Alignment.centerLeft,
-    cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+    cellPadding: pw.EdgeInsets.symmetric(
+      horizontal: 4,
+      vertical: fontSize < 9 ? 1.5 : 3,
+    ),
     columnWidths: widths,
   );
 }
@@ -65,10 +75,13 @@ Future<Uint8List> buildReportPdf(SessionResult s) {
   doc.addPage(
     pw.Page(pageFormat: page, margin: margin, build: (_) => _summaryPage(s, i)),
   );
+  // El detalle puede ocupar más de una página: MultiPage lo reparte.
   doc.addPage(
-    pw.Page(
+    pw.MultiPage(
       pageFormat: page,
       margin: margin,
+      footer: (_) =>
+          pdfText(_disclaimer, style: PdfStyles.bold.copyWith(fontSize: 9)),
       build: (_) => _technicalPage(s, i),
     ),
   );
@@ -207,6 +220,12 @@ pw.Widget _summaryPage(SessionResult s, Interpretation i) {
           'por el evaluador.',
           style: PdfStyles.small,
         ),
+      if (i.warnings.isNotEmpty) ...[
+        PdfStyles.section('Advertencias'),
+        for (final w in i.warnings) pdfText('- $w', style: PdfStyles.small),
+      ],
+      PdfStyles.section('Limitaciones'),
+      for (final l in i.limitations) pdfText('- $l', style: PdfStyles.small),
       pw.Spacer(),
       pdfText(
         'En la página 2 está el detalle técnico de cada prueba.',
@@ -217,24 +236,13 @@ pw.Widget _summaryPage(SessionResult s, Interpretation i) {
   );
 }
 
-pw.Widget _technicalPage(SessionResult s, Interpretation i) => pw.Column(
-  crossAxisAlignment: pw.CrossAxisAlignment.start,
-  children: [
-    _header(s, 'Detalle técnico (para el investigador)'),
-    ...colorTechnicalWidgets(s, i),
-    if (s.contrast.isNotEmpty) ..._contrastDetail(s, i),
-    if (i.warnings.isNotEmpty) ...[
-      PdfStyles.section('Advertencias'),
-      for (final w in i.warnings) pdfText('- $w', style: PdfStyles.small),
-    ],
-    PdfStyles.section('Limitaciones'),
-    for (final l in i.limitations) pdfText('- $l', style: PdfStyles.small),
-    PdfStyles.section('Fuentes'),
-    pdfText(_sources(s), style: PdfStyles.small),
-    pw.Spacer(),
-    pdfText(_disclaimer, style: PdfStyles.bold.copyWith(fontSize: 10)),
-  ],
-);
+List<pw.Widget> _technicalPage(SessionResult s, Interpretation i) => [
+  _header(s, 'Detalle técnico (para el investigador)'),
+  ...colorTechnicalWidgets(s, i),
+  if (s.contrast.isNotEmpty) ..._contrastDetail(s, i),
+  PdfStyles.section('Fuentes'),
+  pdfText(_sources(s), style: PdfStyles.small),
+];
 
 String _weber(int? centi) {
   if (centi == null) return '-';
@@ -276,7 +284,7 @@ List<pw.Widget> _contrastDetail(SessionResult s, Interpretation i) {
         'Pausas por distancia',
         for (final e in Eye.values) '${s.contrast[e]?.distancePauses ?? '-'}',
       ],
-    ]),
+    ], fontSize: 8.5),
     pdfText(
       'C de Landolt de ${ContrastProtocol.sizeDeg.toStringAsFixed(2).replaceAll('.', ',')}° '
       'a 40 cm, oscura sobre blanco; niveles de 0,15 log; cada nivel se '

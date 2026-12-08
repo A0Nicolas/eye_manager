@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models.dart';
 import '../../../design/design.dart';
+import '../../color_vision/domain/color_profile.dart';
 import '../../interpretation/domain/interpretation.dart';
 import '../domain/report_text.dart';
 
@@ -361,6 +362,7 @@ class _ColorCard extends StatelessWidget {
     final f = interpretation.color;
     final r = result;
     final valid = interpretation.valid;
+    final p = r == null ? null : colorProfileOf(r);
     if (f == null || r == null) {
       return const ResultCard(
         title: 'Láminas de color',
@@ -399,11 +401,22 @@ class _ColorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ScoreScale(score: r.correct, total: r.total, neutral: !valid),
-          if (f.type case final type? when valid) ...[
+          if (p != null) ...[
+            if (valid) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(colorProfileSummary(p)),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            _ProfileBars(p),
+            if (valid && p.type != ColorProfileType.none) ...[
+              const SizedBox(height: AppSpacing.md),
+              _Datum('Confianza del tipo', confidenceLabel(p.confidence)),
+            ],
+          ] else if (f.type case final type? when valid) ...[
             const SizedBox(height: AppSpacing.md),
             _Datum('Tipo orientativo', typeLabel(type)),
           ],
-          if (f.severity case final s? when valid) ...[
+          if (f.severity case final s? when valid && p == null) ...[
             const SizedBox(height: AppSpacing.md),
             _Datum('Grado orientativo', severityLabel(s)),
           ],
@@ -413,6 +426,60 @@ class _ColorCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Índice de error por eje (0 a 100). El número va siempre escrito: el
+/// estado no depende solo del color de la barra.
+class _ProfileBars extends StatelessWidget {
+  const _ProfileBars(this.profile);
+  final ColorProfile profile;
+
+  static const _axes = {
+    PlateAxis.protan: 'Rojo (protán)',
+    PlateAxis.deutan: 'Verde (deután)',
+    PlateAxis.tritan: 'Azul-amarillo (tritán)',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Índice de error por eje (0 a 100)',
+          style: theme.textTheme.labelLarge,
+        ),
+        for (final MapEntry(key: a, value: label) in _axes.entries)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Semantics(
+              label: '$label: índice ${profile.errorIndex[a] ?? 0} de 100',
+              excludeSemantics: true,
+              child: Row(
+                children: [
+                  Expanded(flex: 5, child: Text(label)),
+                  Expanded(
+                    flex: 4,
+                    child: LinearProgressIndicator(
+                      value: (profile.errorIndex[a] ?? 0) / 100,
+                      minHeight: 8,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      '${profile.errorIndex[a] ?? 0}',
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

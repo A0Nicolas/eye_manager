@@ -8,6 +8,7 @@ library;
 import '../../../core/models.dart';
 import '../../history/data/session_codec.dart';
 import '../../interpretation/domain/interpretation.dart';
+import '../../color_vision/domain/color_profile.dart';
 import '../../questionnaire/domain/cvsq.dart';
 
 Map<String, Object?> sessionUploadBody(SessionResult session) {
@@ -22,7 +23,8 @@ Map<String, Object?> sessionUploadBody(SessionResult session) {
   };
 }
 
-/// JSON de session_codec con el puntaje del CVS-Q añadido.
+/// JSON de session_codec con el puntaje del CVS-Q y el perfil de color
+/// añadidos.
 Map<String, Object?> sessionUploadPayload(SessionResult session) {
   final payload = sessionToJson(session);
   final q = session.questionnaire;
@@ -33,8 +35,29 @@ Map<String, Object?> sessionUploadPayload(SessionResult session) {
       'score': _score(q),
     };
   }
+  final color = payload['color'];
+  final profile = session.color == null ? null : colorProfileOf(session.color!);
+  if (profile != null && color is Map) {
+    payload['color'] = {
+      ...color.cast<String, Object?>(),
+      'profile': colorProfileToJson(profile),
+    };
+  }
   return payload;
 }
+
+/// Resumen del perfil de color que el servidor guarda en columnas
+/// (`color.profile` en documentacion/api_contrato.md).
+Map<String, Object?> colorProfileToJson(ColorProfile p) => {
+  'type': p.type.name,
+  'grade': p.grade?.name,
+  'confidence': p.confidence.name,
+  'errorIndex': {
+    for (final a in [PlateAxis.protan, PlateAxis.deutan, PlateAxis.tritan])
+      a.name: p.errorIndex[a] ?? 0,
+  },
+  'reliable': p.reliable,
+};
 
 /// Se recalcula desde las respuestas, como al leer la sesión; si están
 /// incompletas, queda el puntaje guardado.
