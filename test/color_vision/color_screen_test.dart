@@ -2,11 +2,9 @@ import 'dart:math' as math;
 
 import 'package:eye_manager/core/models.dart';
 import 'package:eye_manager/design/design.dart';
-import 'package:eye_manager/features/color_vision/domain/cct.dart';
 import 'package:eye_manager/features/color_vision/domain/color_exam.dart';
-import 'package:eye_manager/features/color_vision/domain/color_math.dart';
+import 'package:eye_manager/features/color_vision/domain/color_profile.dart';
 import 'package:eye_manager/features/color_vision/domain/plates.dart';
-import 'package:eye_manager/features/color_vision/presentation/cct_view.dart';
 import 'package:eye_manager/features/color_vision/presentation/color_inputs.dart';
 import 'package:eye_manager/features/color_vision/presentation/color_test_screen.dart';
 import 'package:eye_manager/features/color_vision/presentation/plate_view.dart';
@@ -15,18 +13,17 @@ import 'package:material_ui/material_ui.dart';
 
 const _frame = Duration(milliseconds: 16);
 final _plate = find.byType(PlateView);
-final _cct = find.byType(CctView);
 final _results = <ColorResult>[];
 var _exits = 0;
 
-const _plates = ColorProtocol.scoredPlates;
+const _screening = ColorProtocol.screeningPlates;
+const _ladder = ColorProtocol.ladderPlates;
 
 Future<void> _open(
   WidgetTester tester, {
   Size size = const Size(384, 853),
   double scale = 1,
   int seed = 1,
-  double? dpi,
 }) async {
   _results.clear();
   _exits = 0;
@@ -42,7 +39,6 @@ Future<void> _open(
       theme: buildAppTheme(),
       home: ColorTestScreen(
         random: math.Random(seed),
-        dpi: dpi,
         now: () => tester.binding.clock.now().difference(zero),
         onDone: _results.add,
         onExit: () => _exits++,
@@ -52,19 +48,25 @@ Future<void> _open(
   await tester.pump();
 }
 
+/// Lámina a la vista (en la escalera, la de la pantalla, no el ejemplo).
 PlateSpec _spec(WidgetTester tester) =>
-    tester.widget<PlateView>(_plate).plate.spec;
+    tester.widget<PlateView>(_plate.last).plate.spec;
 
-bool _accepting(WidgetTester tester) =>
-    tester.widget<PlateKeypad>(find.byType(PlateKeypad)).enabled;
+bool _accepting(WidgetTester tester) {
+  final pad = find.byType(QuadrantPad);
+  if (pad.evaluate().isNotEmpty) {
+    return tester.widget<QuadrantPad>(pad).enabled;
+  }
+  return tester.widget<PlateKeypad>(find.byType(PlateKeypad)).enabled;
+}
 
 /// Avanza el blanco hasta que se aceptan respuestas.
-Future<void> _show(WidgetTester tester, [Finder? stimulus]) async {
+Future<void> _show(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
     await tester.pump(_frame);
   }
   await tester.pump(plateGap);
-  expect(stimulus ?? _plate, findsOneWidget);
+  expect(_plate, findsOneWidget);
   for (var i = 0; i < 3; i++) {
     await tester.pump(_frame);
   }
@@ -75,8 +77,11 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.pump();
 }
 
-Future<void> _press(WidgetTester tester, String label) =>
-    _tap(tester, find.text(label).last);
+Future<void> _press(WidgetTester tester, String label) async {
+  final f = find.text(label).last;
+  await tester.ensureVisible(f);
+  await _tap(tester, f);
+}
 
 Future<void> _digit(WidgetTester tester, int d) =>
     _tap(tester, find.byKey(PlateKeypad.digitKey(d)));
@@ -95,8 +100,19 @@ Future<void> _type(WidgetTester tester, int? number) async {
   }
 }
 
+/// Marca [quadrants] y toca «Listo»; vacío = «No veo ninguna».
+Future<void> _mark(WidgetTester tester, Set<int> quadrants) async {
+  if (quadrants.isEmpty) {
+    return _tap(tester, find.byKey(QuadrantPad.noneKey));
+  }
+  for (final q in quadrants) {
+    await _tap(tester, find.byKey(QuadrantPad.quadrantKey(q)));
+  }
+  await _tap(tester, find.byKey(QuadrantPad.doneKey));
+}
+
 Future<void> _toPlates(WidgetTester tester) async {
-  expect(find.text('Visión del color: láminas'), findsOneWidget);
+  expect(find.text('Visión del color: números'), findsOneWidget);
   await _press(tester, 'Ver la demostración');
   await _show(tester);
   expect(_spec(tester).kind, PlateKind.demo);
@@ -104,11 +120,10 @@ Future<void> _toPlates(WidgetTester tester) async {
   await _press(tester, 'Comenzar las láminas');
 }
 
-/// Responde todas las láminas con [answer].
-Future<void> _answerPlates(
+Future<void> _answerScreening(
   WidgetTester tester,
   int? Function(PlateSpec) answer, {
-  int count = _plates,
+  int count = _screening,
 }) async {
   for (var i = 0; i < count; i++) {
     await _show(tester);
@@ -116,72 +131,34 @@ Future<void> _answerPlates(
   }
 }
 
-/// Eje, nivel (× 10⁻⁴) y abertura del estímulo de la C, leídos de los puntos.
-(ConfusionAxis, int, CctGap) _readCct(WidgetTester tester) {
-  final dots = tester.widget<CctView>(_cct).dots;
-  Uv meanUv(bool inC) {
-    var (u, v, n) = (0.0, 0.0, 0);
-    for (final d in dots.where((d) => d.inC == inC)) {
-      final (du, dv) = linearToUv(argbToLinear(d.argb));
-      u += du;
-      v += dv;
-      n++;
-    }
-    return (u / n, v / n);
-  }
-
-  final c = meanUv(true), b = meanUv(false);
-  final d = (c.$1 - b.$1, c.$2 - b.$2);
-  final axis = ConfusionAxis.values.reduce((x, y) {
-    double dot(ConfusionAxis a) =>
-        d.$1 * a.direction.$1 + d.$2 * a.direction.$2;
-    return dot(x) >= dot(y) ? x : y;
-  });
-  var (mx, my) = (0.0, 0.0);
-  final inC = dots.where((d) => d.inC).toList();
-  for (final p in inC) {
-    mx += p.x / inC.length;
-    my += p.y / inC.length;
-  }
-  // La C pesa hacia el lado opuesto a la abertura.
-  final gap = mx.abs() > my.abs()
-      ? (mx > 0 ? CctGap.left : CctGap.right)
-      : (my > 0 ? CctGap.up : CctGap.down);
-  return (axis, (uvDistance(c, b) * 1e4).round(), gap);
+/// Instrucciones y práctica de la escalera.
+Future<void> _toLadder(WidgetTester tester) async {
+  expect(find.text('Visión del color: figuras'), findsOneWidget);
+  await _press(tester, 'Hacer la práctica');
+  await _show(tester);
+  expect(_spec(tester).kind, PlateKind.ladderDemo);
+  await _mark(tester, _spec(tester).occupied);
+  expect(find.text('Práctica terminada'), findsOneWidget);
+  await _press(tester, 'Comenzar las figuras');
 }
 
-/// Hace la prueba de la C: ve la abertura si el nivel alcanza su umbral en
-/// ese eje; si no, toca «No la veo».
-Future<int> _doCct(
+Future<void> _answerLadder(
   WidgetTester tester,
-  Map<ConfusionAxis, int> thresholds,
-) async {
-  expect(find.text('Visión del color: anillos'), findsOneWidget);
-  await _press(tester, 'Comenzar los anillos');
-  var trials = 0;
-  while (_results.isEmpty) {
-    await _show(tester, _cct);
-    final (axis, level, gap) = _readCct(tester);
-    final sees = level >= thresholds[axis]!;
-    await _tap(
-      tester,
-      find.byKey(sees ? ValueKey(gap) : const ValueKey(GapPad.noneLabel)),
-    );
-    expect(++trials, lessThan(200));
+  Set<int> Function(PlateSpec) answer, {
+  int count = _ladder,
+}) async {
+  for (var i = 0; i < count; i++) {
+    await _show(tester);
+    await _mark(tester, answer(_spec(tester)));
   }
-  return trials;
 }
 
-const _normal = {
-  ConfusionAxis.protan: 60,
-  ConfusionAxis.deutan: 60,
-  ConfusionAxis.tritan: 80,
-};
-const _blind = {
-  ConfusionAxis.protan: 1 << 20,
-  ConfusionAxis.deutan: 1 << 20,
-  ConfusionAxis.tritan: 1 << 20,
-};
+/// Cuadrantes de las figuras que no son de [axes].
+Set<int> Function(PlateSpec) _missing(Set<PlateAxis> axes) =>
+    (s) => {
+      for (final f in s.figures)
+        if (!axes.contains(f.axis)) f.quadrant,
+    };
 
 void _lifecycle(WidgetTester tester, List<AppLifecycleState> states) {
   for (final s in states) {
@@ -204,145 +181,162 @@ void main() {
   testWidgets('recorrido completo con visión normal', (tester) async {
     await _open(tester);
     await _toPlates(tester);
-    await _answerPlates(tester, (s) => s.normalAnswer);
-    final trials = await _doCct(tester, _normal);
+    await _answerScreening(tester, (s) => s.number);
+    await _toLadder(tester);
+    await _answerLadder(tester, (s) => s.occupied);
     final r = _results.single;
-    // ignore: avoid_print
-    print(
-      'ensayos de la C: $trials; umbrales ${r.cct!.protan} '
-      '${r.cct!.deutan} ${r.cct!.tritan}',
-    );
     expect(r.outcome, ColorOutcome.normal);
-    expect(r.correct, 16);
-    expect(r.total, 16);
+    expect((r.correct, r.total), (31, 31));
     expect(r.timeouts, 0);
     expect(r.type, isNull);
     expect(r.severity, isNull);
-    expect(r.plateScores[ColorPlateGroup.tritan], (correct: 2, total: 2));
-    expect(r.cct!.protan, inInclusiveRange(40, 90));
-    expect(r.cct!.tritan, inInclusiveRange(55, 120));
-    // 18 láminas a ~3,5 s y ensayos de la C a ~2,5 s: ≤ 6 min.
-    expect(_plates * 3.5 + trials * 2.5, lessThan(360));
+    expect(r.cct, isNull);
+    expect(r.records, hasLength(ColorProtocol.totalPlates));
+    expect(r.records.take(_screening).map((x) => x.kind).toSet(), {
+      PlateRecordKind.vanishing,
+      PlateRecordKind.transformation,
+    });
+    final p = colorProfileOf(r)!;
+    expect(p.type, ColorProfileType.none);
+    expect(p.reliable, isTrue);
+    expect(r.records.every((x) => x.rtMs > 0), isTrue);
   });
 
-  testWidgets('recorrido de un protán: sospecha, tipo y severidad', (
+  testWidgets('recorrido con patrón protán: sospecha, tipo y grado', (
     tester,
   ) async {
     await _open(tester, seed: 2);
     await _toPlates(tester);
-    await _answerPlates(
+    await _answerScreening(
       tester,
-      (s) => switch (s.kind) {
-        PlateKind.transformation => s.altNumber,
-        PlateKind.vanishing => null,
-        PlateKind.hidden => s.number,
-        // Solo la cifra que conserva: se escribe una y se toca «Listo».
-        PlateKind.classification => s.deutanLostDigit,
-        _ => s.normalAnswer,
-      },
+      (s) => s.kind == PlateKind.transformation ? s.altNumber : null,
     );
-    await _doCct(tester, {..._normal, ConfusionAxis.protan: 1 << 20});
+    await _toLadder(tester);
+    await _answerLadder(tester, _missing({PlateAxis.protan}));
     final r = _results.single;
     expect(r.outcome, ColorOutcome.redGreenSuspect);
     expect(r.type, ColorType.protan);
-    expect(r.cctType, ColorType.protan);
     expect(r.severity, ColorSeverity.strong);
-    expect(r.correct, 0);
-    expect(r.plateScores[ColorPlateGroup.classification]!.correct, 0);
+    final p = colorProfileOf(r)!;
+    expect(p.type, ColorProfileType.protan);
+    expect(p.confidence, ColorConfidence.high);
+    expect(p.alternativeReads, 2);
+    expect((p.protanOnlyMisses, p.deutanOnlyMisses), (10, 0));
   });
 
-  testWidgets('nada visible: todo al tope y sospecha fuerte', (tester) async {
-    await _open(tester);
-    await _toPlates(tester);
-    await _answerPlates(tester, (_) => null);
-    final trials = await _doCct(tester, _blind);
-    final r = _results.single;
-    expect(trials, lessThan(40));
-    expect(r.outcome, isNot(ColorOutcome.normal));
-    expect(r.cct!.protan, CctProtocol.ceilingOf(ConfusionAxis.protan));
-    expect(r.plateScores[ColorPlateGroup.hidden]!.correct, 2);
-  });
-
-  testWidgets('casillas: 2 cifras se envían solas; 1 cifra con «Listo»', (
+  testWidgets('cuadrantes: se marcan y desmarcan con icono y texto', (
     tester,
   ) async {
     await _open(tester);
-    await _press(tester, 'Ver la demostración');
+    await _toPlates(tester);
+    await _answerScreening(tester, (s) => s.number);
+    await _press(tester, 'Hacer la práctica');
     await _show(tester);
-    expect(_spec(tester).slots, 2);
-    EntrySlots slots() => tester.widget(find.byType(EntrySlots));
-    expect(slots().slots, 2);
+    ColorKey key(Key k) => tester.widget<ColorKey>(find.byKey(k));
+    expect(key(QuadrantPad.doneKey).onTap, isNull);
     expect(
-      tester.widget<ColorKey>(find.byKey(PlateKeypad.doneKey)).onTap,
-      isNull,
+      find.text(QuadrantPad.selectedLabel, findRichText: true),
+      findsNothing,
     );
-    await _digit(tester, 4);
-    expect(slots().digits, [4]);
-    expect(_plate, findsOneWidget);
+    await _tap(tester, find.byKey(QuadrantPad.quadrantKey(1)));
+    expect(key(QuadrantPad.quadrantKey(1)).selected, isTrue);
+    expect(key(QuadrantPad.quadrantKey(0)).selected, isFalse);
+    expect(find.text('Arriba derecha\n${QuadrantPad.selectedLabel}'), findsOne);
     expect(
-      tester.widget<ColorKey>(find.byKey(PlateKeypad.doneKey)).onTap,
-      isNotNull,
+      find.descendant(
+        of: find.byKey(QuadrantPad.quadrantKey(1)),
+        matching: find.byIcon(Icons.check_circle_rounded),
+      ),
+      findsOneWidget,
     );
-    await _digit(tester, 7);
-    expect(_plate, findsNothing);
-    expect(find.text('Demostración terminada'), findsOneWidget);
-    await _press(tester, 'Comenzar las láminas');
-    // Una lámina de 1 cifra se envía con la primera.
-    var guard = 0;
-    while (true) {
-      await _show(tester);
-      if (_spec(tester).slots == 1) break;
-      await _type(tester, null);
-      expect(++guard, lessThan(_plates));
-    }
-    await _digit(tester, 3);
-    expect(_plate, findsNothing);
+    expect(key(QuadrantPad.doneKey).onTap, isNotNull);
+    expect(
+      tester.getSemantics(find.byKey(QuadrantPad.quadrantKey(1))),
+      matchesSemantics(
+        label: 'Figura arriba derecha',
+        isButton: true,
+        isEnabled: true,
+        hasEnabledState: true,
+        isSelected: true,
+        hasSelectedState: true,
+        hasTapAction: true,
+      ),
+    );
+    await _tap(tester, find.byKey(QuadrantPad.quadrantKey(1)));
+    expect(key(QuadrantPad.quadrantKey(1)).selected, isFalse);
+    expect(key(QuadrantPad.doneKey).onTap, isNull);
   });
 
-  testWidgets('el tiempo agotado: sin cifras es timeout; con una, respuesta', (
+  testWidgets('tiempo agotado: sin marcas es timeout; con marcas, respuesta', (
     tester,
   ) async {
     await _open(tester);
     await _toPlates(tester);
-    var partial = 0;
-    for (var i = 0; i < _plates; i++) {
+    for (var i = 0; i < _screening; i++) {
       await _show(tester);
-      final spec = _spec(tester);
-      if (spec.kind == PlateKind.classification) {
-        await _digit(tester, spec.deutanLostDigit);
-        partial++;
-      }
-      // 3 s de lámina y luego el margen para escribir.
       await tester.pump(ColorProtocol.timeLimit);
       expect(_plate, findsNothing);
       await tester.pump(ColorProtocol.answerGrace);
     }
-    await _doCct(tester, _normal);
+    await _toLadder(tester);
+    var partial = 0;
+    for (var i = 0; i < _ladder; i++) {
+      await _show(tester);
+      final spec = _spec(tester);
+      if (spec.figures.isNotEmpty && i.isEven) {
+        await _tap(
+          tester,
+          find.byKey(QuadrantPad.quadrantKey(spec.figures.first.quadrant)),
+        );
+        partial++;
+      }
+      // 5 s de lámina y luego el margen para tocar.
+      await tester.pump(ColorProtocol.ladderTimeLimit);
+      expect(_plate, findsNothing);
+      expect(_accepting(tester), isTrue);
+      await tester.pump(ColorProtocol.ladderAnswerGrace);
+    }
     final r = _results.single;
-    expect(r.timeouts, _plates - partial);
-    expect(partial, 4);
-    expect(r.correct, 0);
+    expect(r.timeouts, _screening + _ladder - partial);
+    final answered = r.records.where((x) => x.tapped.isNotEmpty);
+    expect(answered, hasLength(partial));
+    expect(answered.every((x) => !x.timedOut && x.tapped.length == 1), isTrue);
   });
 
-  testWidgets('el límite es de 3 s exactos desde que se ve la lámina', (
+  testWidgets('límites exactos: 3 s en los números y 5 s en las figuras', (
     tester,
   ) async {
     await _open(tester);
     await _toPlates(tester);
-    for (var i = 0; i < 3; i++) {
-      await tester.pump(_frame);
+    Future<void> waitAccepting() async {
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(_frame);
+      }
+      await tester.pump(plateGap);
+      var frames = 0;
+      while (!_accepting(tester)) {
+        await tester.pump(_frame);
+        expect(++frames, lessThan(5));
+      }
     }
-    await tester.pump(plateGap);
-    var frames = 0;
-    while (!_accepting(tester)) {
-      await tester.pump(_frame);
-      expect(++frames, lessThan(5));
-    }
+
+    await waitAccepting();
     await tester.pump(const Duration(milliseconds: 2980));
     expect(_plate, findsOneWidget);
-    expect(_accepting(tester), isTrue);
     await tester.pump(const Duration(milliseconds: 20));
     expect(_plate, findsNothing);
+    await _type(tester, null);
+    await _answerScreening(tester, (s) => s.number, count: _screening - 1);
+    await _press(tester, 'Hacer la práctica');
+    await waitAccepting();
+    await tester.pump(const Duration(milliseconds: 4980));
+    expect(_plate, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(_plate, findsNothing);
+    await tester.pump(const Duration(milliseconds: 3980));
+    expect(_accepting(tester), isTrue);
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('Práctica terminada'), findsOneWidget);
   });
 
   testWidgets('el anillo sigue al reloj', (tester) async {
@@ -354,25 +348,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1500));
     expect(ring().seconds, 2);
     expect(ring().remaining, closeTo(0.5, 0.03));
+    await _type(tester, null);
+    await _answerScreening(tester, (s) => s.number, count: _screening - 1);
+    await _press(tester, 'Hacer la práctica');
+    await _show(tester);
+    expect(ring().seconds, 5);
+    await tester.pump(const Duration(milliseconds: 2500));
+    expect(ring().remaining, closeTo(0.5, 0.03));
   });
 
-  testWidgets('doble toque en «No veo número»: solo cuenta uno', (
+  testWidgets('doble toque en «No veo ninguna»: solo cuenta uno', (
     tester,
   ) async {
     await _open(tester);
     await _toPlates(tester);
+    await _answerScreening(tester, (s) => s.number);
+    await _toLadder(tester);
     await _show(tester);
-    await tester.tap(find.byKey(PlateKeypad.noneKey));
-    await tester.tap(find.byKey(PlateKeypad.noneKey));
+    await tester.tap(find.byKey(QuadrantPad.noneKey));
+    await tester.tap(find.byKey(QuadrantPad.noneKey));
     await tester.pump();
     expect(_plate, findsNothing);
     expect(_accepting(tester), isFalse);
-    await tester.tap(find.byKey(PlateKeypad.noneKey));
     await tester.pump(_frame);
-    expect(find.text('Lámina 2 de $_plates'), findsOneWidget);
+    expect(find.text('Figuras 2 de $_ladder'), findsOneWidget);
   });
 
-  testWidgets('demostración: se puede repetir y no puntúa', (tester) async {
+  testWidgets('las prácticas se pueden repetir y no puntúan', (tester) async {
     await _open(tester);
     await _press(tester, 'Ver la demostración');
     await _show(tester);
@@ -385,9 +387,19 @@ void main() {
     await tester.pump(ColorProtocol.timeLimit + ColorProtocol.answerGrace);
     expect(find.text('Demostración terminada'), findsOneWidget);
     await _press(tester, 'Comenzar las láminas');
-    await _answerPlates(tester, (s) => s.normalAnswer);
-    await _doCct(tester, _normal);
-    expect(_results.single.correct, 16);
+    await _answerScreening(tester, (s) => s.number);
+    await _press(tester, 'Hacer la práctica');
+    await _show(tester);
+    final practice = _spec(tester);
+    await _mark(tester, {});
+    await _press(tester, 'Repetir la práctica');
+    await _show(tester);
+    expect(_spec(tester).kind, PlateKind.ladderDemo);
+    expect(_spec(tester).seed, isNot(practice.seed));
+    await _mark(tester, _spec(tester).occupied);
+    await _press(tester, 'Comenzar las figuras');
+    await _answerLadder(tester, (s) => s.occupied);
+    expect((_results.single.correct, _results.single.total), (31, 31));
     expect(_results.single.timeouts, 0);
   });
 
@@ -395,10 +407,12 @@ void main() {
     Future<List<String>> texts(bool correct) async {
       await _open(tester);
       await _toPlates(tester);
-      await _answerPlates(
+      await _answerScreening(tester, (s) => s.number);
+      await _toLadder(tester);
+      await _answerLadder(
         tester,
-        (s) => correct ? s.normalAnswer : 99,
-        count: 1,
+        (s) => correct ? s.occupied : {0, 1, 2, 3},
+        count: 2,
       );
       return [
         for (final t in tester.widgetList<Text>(find.byType(Text)))
@@ -410,12 +424,12 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('segundo plano: oculta, pausa y reemplaza la lámina', (
+  testWidgets('segundo plano en los números: pausa y reemplaza la lámina', (
     tester,
   ) async {
     await _open(tester);
     await _toPlates(tester);
-    await _answerPlates(tester, (s) => s.normalAnswer, count: 2);
+    await _answerScreening(tester, (s) => s.number, count: 2);
     await _show(tester);
     final seen = _spec(tester);
     _lifecycle(tester, _toBackground);
@@ -425,35 +439,65 @@ void main() {
     expect(_plate, findsNothing);
     expect(find.text('Prueba en pausa'), findsOneWidget);
     await _press(tester, 'Continuar');
-    expect(find.text('Lámina 3 de $_plates'), findsOneWidget);
+    expect(find.text('Lámina 3 de $_screening'), findsOneWidget);
     await _show(tester);
     expect(_spec(tester).kind, seen.kind);
     expect(_spec(tester).delta, seen.delta);
     expect(_spec(tester).number, isNot(seen.number));
-    expect(_spec(tester).seed, isNot(seen.seed));
-    await _type(tester, _spec(tester).normalAnswer);
-    await _answerPlates(tester, (s) => s.normalAnswer, count: _plates - 3);
-    await _doCct(tester, _normal);
-    expect(_results.single.correct, 16);
-    expect(_results.single.timeouts, 0);
+    await _type(tester, _spec(tester).number);
+    await _answerScreening(tester, (s) => s.number, count: _screening - 3);
+    await _toLadder(tester);
+    await _answerLadder(tester, (s) => s.occupied);
+    expect(_results.single.correct, 31);
+    expect(_results.single.records, hasLength(ColorProtocol.totalPlates));
   });
 
-  testWidgets('segundo plano durante la C: pausa y cambia el estímulo', (
-    tester,
-  ) async {
+  testWidgets('segundo plano en la escalera, aun con la lámina ya oculta: '
+      'cambia de cuadrantes y conserva tipo y nivel', (tester) async {
     await _open(tester);
     await _toPlates(tester);
-    await _answerPlates(tester, (s) => s.normalAnswer);
-    await _press(tester, 'Comenzar los anillos');
-    await _show(tester, _cct);
-    final seen = tester.widget<CctView>(_cct).dots;
+    await _answerScreening(tester, (s) => s.number);
+    await _toLadder(tester);
+    await _answerLadder(tester, (s) => s.occupied, count: 3);
+    await _show(tester);
+    var seen = _spec(tester);
+    // Con figuras, para comprobar los cuadrantes.
+    while (seen.kind == PlateKind.blank) {
+      await _mark(tester, {});
+      await _show(tester);
+      seen = _spec(tester);
+    }
+    final index = int.parse(
+      RegExp(r'Figuras (\d+)')
+          .firstMatch(
+            tester
+                .widgetList<Text>(find.byType(Text))
+                .map((t) => t.data ?? '')
+                .firstWhere((t) => t.startsWith('Figuras')),
+          )!
+          .group(1)!,
+    );
+    await _tap(
+      tester,
+      find.byKey(QuadrantPad.quadrantKey(seen.figures.first.quadrant)),
+    );
+    await tester.pump(ColorProtocol.ladderTimeLimit);
+    expect(_plate, findsNothing);
     _lifecycle(tester, [AppLifecycleState.inactive, AppLifecycleState.resumed]);
     await tester.pump();
-    expect(_cct, findsNothing);
     expect(find.text('Prueba en pausa'), findsOneWidget);
     await _press(tester, 'Continuar');
-    await _show(tester, _cct);
-    expect(tester.widget<CctView>(_cct).dots, isNot(same(seen)));
+    expect(find.text('Figuras $index de $_ladder'), findsOneWidget);
+    await _show(tester);
+    final now = _spec(tester);
+    expect(now.kind, seen.kind);
+    expect(now.level, seen.level);
+    expect(now.occupied, isNot(seen.occupied));
+    // Las marcas de la lámina vista se descartan.
+    expect(
+      tester.widget<QuadrantPad>(find.byType(QuadrantPad)).selected,
+      isEmpty,
+    );
     expect(_results, isEmpty);
   });
 
@@ -469,7 +513,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     expect(_plate, findsNothing);
     await _press(tester, 'Continuar');
-    expect(find.text('Lámina 1 de $_plates'), findsOneWidget);
+    expect(find.text('Lámina 1 de $_screening'), findsOneWidget);
   });
 
   testWidgets('el diálogo de salida también pausa la lámina', (tester) async {
@@ -496,23 +540,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('con dpi, la C mide 4,3° a 40 cm', (tester) async {
-    await _open(tester, dpi: 400);
-    await _toPlates(tester);
-    await _answerPlates(tester, (_) => null);
-    await _press(tester, 'Comenzar los anillos');
-    await _show(tester, _cct);
-    final size = tester.getSize(
-      find.descendant(of: _cct, matching: find.byType(CustomPaint)),
-    );
-    final wanted = cctFieldDiameterPx(400) / 1.875;
-    expect(size.width, closeTo(wanted, 0.5));
-    // El diámetro de la C es 1/1,35 del campo: ≈ 30 mm.
-    expect(size.width / cctFieldScale * 1.875 / 400 * 25.4, closeTo(30, 0.2));
-  });
-
   for (final size in const [Size(384, 853), Size(320, 568)]) {
-    testWidgets('sin desbordes y estímulos inmunes a la letra en $size', (
+    testWidgets('sin desbordes y láminas inmunes a la letra en $size', (
       tester,
     ) async {
       final stimuli = <List<Size>>[];
@@ -520,18 +549,14 @@ void main() {
         final sizes = <Size>[];
         await _open(tester, size: size, scale: scale);
         expect(tester.takeException(), isNull);
-        await tester.ensureVisible(find.text('Ver la demostración'));
         await _press(tester, 'Ver la demostración');
         await _show(tester);
         sizes.add(tester.getSize(_plate));
         await _type(tester, null);
-        final start = find.text('Comenzar las láminas');
-        await tester.ensureVisible(start);
         await _press(tester, 'Comenzar las láminas');
-        for (var i = 0; i < _plates; i++) {
+        for (var i = 0; i < _screening; i++) {
           await _show(tester);
           if (i == 0) {
-            sizes.add(tester.getSize(_plate));
             for (final key in [
               PlateKeypad.digitKey(1),
               PlateKeypad.digitKey(0),
@@ -547,34 +572,46 @@ void main() {
           await _type(tester, null);
         }
         expect(tester.takeException(), isNull);
-        final begin = find.text('Comenzar los anillos');
-        await tester.ensureVisible(begin);
-        await _press(tester, 'Comenzar los anillos');
-        await _show(tester, _cct);
-        sizes.add(tester.getSize(_cct));
-        for (final key in [
-          const ValueKey(CctGap.up),
-          const ValueKey(CctGap.down),
-          const ValueKey(GapPad.noneLabel),
-        ]) {
-          expect(
-            tester.getRect(find.byKey(key)).bottom,
-            lessThanOrEqualTo(size.height),
-          );
+        // Instrucciones con el ejemplo.
+        expect(find.text('Visión del color: figuras'), findsOneWidget);
+        expect(_plate, findsOneWidget);
+        await _press(tester, 'Hacer la práctica');
+        await _show(tester);
+        await _mark(tester, {0, 3});
+        await _press(tester, 'Comenzar las figuras');
+        for (var i = 0; i < _ladder; i++) {
+          await _show(tester);
+          if (i == 0) {
+            sizes.add(tester.getSize(_plate));
+            for (final q in [0, 1, 2, 3]) {
+              await _tap(tester, find.byKey(QuadrantPad.quadrantKey(q)));
+            }
+            expect(tester.takeException(), isNull);
+            for (final key in [
+              QuadrantPad.quadrantKey(2),
+              QuadrantPad.quadrantKey(3),
+              QuadrantPad.doneKey,
+              QuadrantPad.noneKey,
+            ]) {
+              expect(
+                tester.getRect(find.byKey(key)).bottom,
+                lessThanOrEqualTo(size.height),
+              );
+            }
+            await _tap(tester, find.byKey(QuadrantPad.doneKey));
+          } else {
+            await _mark(tester, {});
+          }
         }
-        _lifecycle(tester, [
-          AppLifecycleState.inactive,
-          AppLifecycleState.resumed,
-        ]);
-        await tester.pump();
         expect(tester.takeException(), isNull);
+        expect(_results, hasLength(1));
         stimuli.add(sizes);
       }
       // ignore: avoid_print
-      print('$size → estímulos ${stimuli.first}');
+      print('$size → láminas ${stimuli.first}');
       expect(stimuli.first, stimuli.last);
-      for (final s in stimuli.first.take(2)) {
-        expect(s.shortestSide, greaterThan(180));
+      for (final s in stimuli.first) {
+        expect(s.shortestSide, greaterThan(150));
       }
     });
   }

@@ -1,234 +1,66 @@
-/// Orden, semillas y puntuación de las láminas, y resultado final del bloque
-/// de color (láminas + prueba adaptativa). Dart puro.
+/// Catálogo, orden y registro de las láminas de la fase 3, y resultado final
+/// del bloque de color. Dart puro.
+///
+/// Orden: demostración → cribado con números (5) → práctica de la escalera →
+/// escalera de saturación (10 rojo-verde + 6 tritán mezcladas, con 2 láminas
+/// en blanco intercaladas).
 library;
 
 import 'dart:math' as math;
 
 import '../../../core/models.dart';
-import 'cct.dart';
+import 'color_profile.dart';
 import 'plates.dart';
 
-/// Reglas de las láminas.
+/// Reglas del catálogo y de los tiempos.
 abstract final class ColorProtocol {
-  static const transformationPlates = 4;
-  static const vanishingPlates = 6;
-  static const hiddenPlates = 2;
-  static const tritanPlates = 2;
-  static const classificationPlates = 4;
+  /// Cribado con números: 3 de desaparición (2 con Δ 0,060 y 1 con 0,030) y
+  /// 2 de transformación (plan de la fase 3; tipos de Ishihara, Kanehara).
+  static const vanishingDeltas = [
+    strongVanishingDelta,
+    strongVanishingDelta,
+    weakVanishingDelta,
+  ];
+  static const transformationPlates = 2;
+  static const screeningPlates = 5;
 
-  static const scoredPlates =
-      transformationPlates +
-      vanishingPlates +
-      hiddenPlates +
-      tritanPlates +
-      classificationPlates;
+  /// Escalera rojo-verde: 2 láminas por nivel (L1..L5), cada una con una
+  /// figura protán y otra deután (HRR: 2 símbolos por lámina; Bailey 2004).
+  static const redGreenPlatesPerLevel = 2;
 
-  /// Láminas del cribado rojo-verde: todas menos las tritán.
-  static const redGreenPlates = scoredPlates - tritanPlates;
+  /// Escalera tritán: niveles de cada lámina (T1 y T4 por duplicado).
+  static const tritanLevels = [1, 1, 2, 3, 4, 4];
 
-  /// 3 s de observación por lámina, como en el manual de Ishihara
+  /// Láminas en blanco (la lámina 4 del HRR, vacía, detecta respuestas por
+  /// memoria o al azar).
+  static const blankPlates = 2;
+
+  static const ladderPlates =
+      5 * redGreenPlatesPerLevel + 6 + blankPlates; // 18
+
+  /// Láminas que responde el estudiante (sin las prácticas).
+  static const totalPlates = screeningPlates + ladderPlates; // 23
+
+  /// Figuras de color puntuables de la escalera: 2 por lámina RG + 1 por
+  /// lámina tritán.
+  static const ladderColorFigures = 5 * redGreenPlatesPerLevel * 2 + 6; // 26
+
+  /// Ítems puntuables de [ColorResult.correct]/[ColorResult.total].
+  static const scoredItems = screeningPlates + ladderColorFigures; // 31
+
+  /// Cribado: 3 s de observación por lámina, como en el manual de Ishihara
   /// (Kanehara), donde la respuesta es hablada.
   static const timeLimit = Duration(seconds: 3);
 
-  /// Tras ocultar la lámina, tiempo para terminar de escribir la respuesta:
-  /// escribir con el teclado tarda más que decirla. Regla propia del
-  /// prototipo.
+  /// Cribado: tras ocultar la lámina, tiempo para terminar de escribir.
+  /// Regla propia del prototipo.
   static const answerGrace = Duration(seconds: 4);
 
-  /// Corte rojo-verde: Ishihara puntúa 17 o más de 21 como normal y 13 o
-  /// menos como deficiente (Kanehara). Aquí se adapta en proporción a 16
-  /// láminas (17/21 ≈ 81 % → 13; 13/21 ≈ 62 % → 10). Regla propia del
-  /// prototipo, no validada.
-  static const redGreenNormalMin = 13;
-  static const redGreenSuspectMax = 10;
-
-  /// Tritán: fallar las 2 láminas tritán es señal (regla propia).
-  static const tritanFailsForSignal = 2;
-
-  /// Clasificación: votos de un tipo, sin ninguno del otro, para asignarlo
-  /// (regla propia).
-  static const typeVotes = 2;
-
-  /// Controles fallados de la prueba adaptativa que obligan a repetir
-  /// (regla propia).
-  static const maxControlsFailed = 1;
+  /// Escalera: 5 s de observación (hay que revisar 4 cuadrantes) y 4 s más
+  /// para terminar de tocar. Regla propia del prototipo.
+  static const ladderTimeLimit = Duration(seconds: 5);
+  static const ladderAnswerGrace = Duration(seconds: 4);
 }
-
-/// Lectura de una lámina de clasificación.
-enum ClassificationRead {
-  /// Las dos cifras: visión normal o defecto leve.
-  both,
-
-  /// Solo la cifra que conserva el protán (perdió la protán): voto protán.
-  protanOnly,
-
-  /// Solo la cifra que conserva el deután: voto deután.
-  deutanOnly,
-  none,
-}
-
-/// Qué cifras de una lámina de clasificación aparecen en [response] (en su
-/// posición si se escribieron 2 cifras).
-ClassificationRead readClassification(PlateSpec spec, int? response) {
-  if (response == null) return ClassificationRead.none;
-  final protanDigit = spec.protanLostDigit;
-  final deutanDigit = spec.deutanLostDigit;
-  bool sees(int digit, bool left) => response < 10
-      ? response == digit
-      : (left ? response ~/ 10 : response % 10) == digit;
-  final seesProtanDigit = sees(protanDigit, spec.protanLeft);
-  final seesDeutanDigit = sees(deutanDigit, !spec.protanLeft);
-  return switch ((seesProtanDigit, seesDeutanDigit)) {
-    (true, true) => ClassificationRead.both,
-    (false, true) => ClassificationRead.protanOnly,
-    (true, false) => ClassificationRead.deutanOnly,
-    (false, false) => ClassificationRead.none,
-  };
-}
-
-/// Tipo por las láminas de clasificación: al menos 2 lecturas de una sola
-/// cifra del mismo tipo y ninguna del otro.
-ColorType classify(List<ClassificationRead> reads) {
-  final protan = reads.where((r) => r == ClassificationRead.protanOnly).length;
-  final deutan = reads.where((r) => r == ClassificationRead.deutanOnly).length;
-  const votes = ColorProtocol.typeVotes;
-  if (protan >= votes && deutan == 0) return ColorType.protan;
-  if (deutan >= votes && protan == 0) return ColorType.deutan;
-  return ColorType.undetermined;
-}
-
-/// Resumen de las láminas.
-class PlateSummary {
-  const PlateSummary({
-    required this.scores,
-    required this.timeouts,
-    required this.reads,
-  });
-  final Map<ColorPlateGroup, PlateScore> scores;
-  final int timeouts;
-  final List<ClassificationRead> reads;
-
-  int get redGreenCorrect => [
-    for (final MapEntry(:key, :value) in scores.entries)
-      if (key != ColorPlateGroup.tritan) value.correct,
-  ].fold(0, (a, b) => a + b);
-
-  int get redGreenTotal => [
-    for (final MapEntry(:key, :value) in scores.entries)
-      if (key != ColorPlateGroup.tritan) value.total,
-  ].fold(0, (a, b) => a + b);
-
-  ColorOutcome get redGreenVerdict =>
-      redGreenCorrect >= ColorProtocol.redGreenNormalMin
-      ? ColorOutcome.normal
-      : redGreenCorrect <= ColorProtocol.redGreenSuspectMax
-      ? ColorOutcome.redGreenSuspect
-      : ColorOutcome.repeat;
-
-  bool get tritanSignal {
-    final t = scores[ColorPlateGroup.tritan];
-    return t != null &&
-        t.total - t.correct >= ColorProtocol.tritanFailsForSignal;
-  }
-
-  /// Lecturas de una sola cifra: la regla de Ishihara las toma como defecto
-  /// fuerte; leer ambas con un fallo de cribado, como leve.
-  int get singleReads => reads
-      .where(
-        (r) =>
-            r == ClassificationRead.protanOnly ||
-            r == ClassificationRead.deutanOnly,
-      )
-      .length;
-}
-
-/// Resultado del bloque de color (regla propia del prototipo):
-/// - Sospecha rojo-verde si la prueba adaptativa supera el límite con
-///   severidad moderada o fuerte, o si lo supera y las láminas también fallan.
-/// - Repetir si láminas y prueba adaptativa no coinciden, si las láminas
-///   quedan en la zona intermedia o si se falló más de 1 control.
-/// - Sospecha tritán si el umbral tritán supera 150 × 10⁻⁴ (o, sin prueba
-///   adaptativa, si se fallan las 2 láminas tritán) y no hay sospecha
-///   rojo-verde.
-/// El tipo y la severidad vienen de la prueba adaptativa; si no los da, de las
-/// láminas de clasificación.
-ColorResult colorResultOf(PlateSummary plates, CctResult? cct) {
-  final plateVerdict = plates.redGreenVerdict;
-  final platesSuspect = plateVerdict == ColorOutcome.redGreenSuspect;
-  final cctRg = cct?.redGreenAbove ?? false;
-  final cctSeverity = cct?.severity;
-  final unreliable =
-      (cct?.controlsFailed ?? 0) > ColorProtocol.maxControlsFailed;
-
-  final ColorOutcome outcome;
-  if (cct == null) {
-    outcome = platesSuspect
-        ? ColorOutcome.redGreenSuspect
-        // Sin prueba de anillos, fallar las láminas tritán (regla propia)
-        // no basta para derivar: se pide repetir.
-        : plates.tritanSignal && plateVerdict == ColorOutcome.normal
-        ? ColorOutcome.repeat
-        : plateVerdict;
-  } else if (unreliable) {
-    outcome = ColorOutcome.repeat;
-  } else if ((cctRg && platesSuspect) ||
-      cctSeverity == ColorSeverity.moderate ||
-      cctSeverity == ColorSeverity.strong) {
-    outcome = ColorOutcome.redGreenSuspect;
-  } else if (cctRg || plateVerdict != ColorOutcome.normal) {
-    outcome = ColorOutcome.repeat;
-  } else if (cct.tritanAbove) {
-    outcome = ColorOutcome.tritanSuspect;
-  } else if (plates.tritanSignal) {
-    outcome = ColorOutcome.repeat;
-  } else {
-    outcome = ColorOutcome.normal;
-  }
-
-  final suspect = outcome == ColorOutcome.redGreenSuspect;
-  final cctType = cct?.type;
-  final plateType = classify(plates.reads);
-  final type = !suspect
-      ? null
-      : cctType != null && cctType != ColorType.undetermined
-      ? cctType
-      : plateType;
-  final severity = !suspect
-      ? null
-      : cctSeverity ??
-            (plates.singleReads >= ColorProtocol.typeVotes
-                ? ColorSeverity.strong
-                : ColorSeverity.mild);
-
-  return ColorResult(
-    correct: plates.redGreenCorrect,
-    total: plates.redGreenTotal,
-    timeouts: plates.timeouts,
-    type: type,
-    severity: severity,
-    outcome: outcome,
-    plateScores: plates.scores,
-    cct: cct == null
-        ? null
-        : CctThresholds(
-            protan: cct.protan,
-            deutan: cct.deutan,
-            tritan: cct.tritan,
-          ),
-    cctType: cctType,
-    cctControls: cct?.controls ?? 0,
-    cctControlsFailed: cct?.controlsFailed ?? 0,
-  );
-}
-
-ColorPlateGroup groupOf(PlateKind kind) => switch (kind) {
-  PlateKind.transformation => ColorPlateGroup.transformation,
-  PlateKind.vanishing => ColorPlateGroup.vanishing,
-  PlateKind.hidden => ColorPlateGroup.hidden,
-  PlateKind.tritan => ColorPlateGroup.tritan,
-  PlateKind.classification => ColorPlateGroup.classification,
-  PlateKind.demo => throw ArgumentError('La demostración no puntúa'),
-};
 
 /// Parejas de la transformación (normal, rojo-verde): cifras distintas que
 /// comparten parte del trazo, como 6/5 o 3/5 en Ishihara.
@@ -243,74 +75,143 @@ const transformationPairs = [
   (4, 1),
 ];
 
-/// Orden, semillas y puntaje de las láminas. No depende de la interfaz.
+/// Resultado del bloque de color a partir de las respuestas crudas. El
+/// resultado, el tipo y el grado salen del perfil ([profileOfRecords]); se
+/// copian en los campos antiguos de [ColorResult] por compatibilidad.
+ColorResult colorResultOf(List<PlateRecord> records) {
+  final p = profileOfRecords(records);
+  var correct = 0, total = 0, timeouts = 0;
+  final scores = <ColorPlateGroup, PlateScore>{};
+  for (final r in records) {
+    if (r.timedOut) timeouts++;
+    switch (r.kind) {
+      case PlateRecordKind.vanishing || PlateRecordKind.transformation:
+        final ok = !r.timedOut && r.response == r.number;
+        total++;
+        if (ok) correct++;
+        final g = r.kind == PlateRecordKind.vanishing
+            ? ColorPlateGroup.vanishing
+            : ColorPlateGroup.transformation;
+        final old = scores[g] ?? (correct: 0, total: 0);
+        scores[g] = (correct: old.correct + (ok ? 1 : 0), total: old.total + 1);
+      case PlateRecordKind.redGreenLadder || PlateRecordKind.tritanLadder:
+        for (final f in r.figures) {
+          if (f.axis == PlateAxis.achromatic) continue;
+          total++;
+          if (r.saw(f)) correct++;
+        }
+      case PlateRecordKind.blank:
+        break;
+    }
+  }
+  final suspect = p.outcome == ColorOutcome.redGreenSuspect;
+  return ColorResult(
+    correct: correct,
+    total: total,
+    timeouts: timeouts,
+    type: !suspect
+        ? null
+        : switch (p.type) {
+            ColorProfileType.protan => ColorType.protan,
+            ColorProfileType.deutan => ColorType.deutan,
+            _ => ColorType.undetermined,
+          },
+    severity: suspect ? p.grade : null,
+    outcome: p.outcome,
+    plateScores: scores,
+    records: List.unmodifiable(records),
+  );
+}
+
+/// Orden, semillas y registro de las láminas. No depende de la interfaz.
 class ColorExam {
   ColorExam(this._random)
-    : _scored = _build(_random),
-      _demo = _newDemo(_random, null);
+    : _items = _build(_random),
+      _demo = _newDemo(_random, null) {
+    _ladderDemo = _newLadderDemo(_random);
+  }
 
   final math.Random _random;
-  final List<PlateSpec> _scored;
+  final List<PlateSpec> _items;
   PlateSpec _demo;
+  late PlateSpec _ladderDemo;
+  final List<PlateRecord> _records = [];
 
-  final List<int?> _responses = [];
-  final List<bool> _timedOut = [];
-
+  /// Demostración del cribado (no puntúa).
   PlateSpec get demo => _demo;
-  List<PlateSpec> get scored => List.unmodifiable(_scored);
-  int get index => _responses.length;
-  bool get done => _responses.length == _scored.length;
-  PlateSpec get current => _scored[index];
 
-  /// Registra la lámina actual; [number] null = "No veo número".
-  void answer(int? number) {
-    _responses.add(number);
-    _timedOut.add(false);
-  }
+  /// Práctica de la escalera (no puntúa).
+  PlateSpec get ladderDemo => _ladderDemo;
+
+  /// Láminas que se registran, en orden: cribado y escalera.
+  List<PlateSpec> get items => List.unmodifiable(_items);
+  int get index => _records.length;
+  bool get done => index == _items.length;
+  PlateSpec get current => _items[index];
+
+  /// ¿Terminó el cribado con números? (la siguiente es de la escalera).
+  bool get screeningDone => index >= ColorProtocol.screeningPlates;
+
+  /// Número de lámina dentro de su bloque (1..5 o 1..18).
+  int get blockIndex =>
+      screeningDone ? index - ColorProtocol.screeningPlates + 1 : index + 1;
+
+  List<PlateRecord> get records => List.unmodifiable(_records);
+
+  /// Cribado: número escrito; null = "No veo número".
+  void answerNumber(int? number, {int rtMs = 0}) =>
+      _records.add(_record(current, response: number, rtMs: rtMs));
+
+  /// Escalera: cuadrantes tocados; vacío = "No veo ninguna".
+  void answerTaps(Set<int> tapped, {int rtMs = 0}) => _records.add(
+    _record(current, tapped: Set.unmodifiable(tapped), rtMs: rtMs),
+  );
 
   /// Sin respuesta a tiempo: cuenta como fallo.
-  void timeout() {
-    _responses.add(null);
-    _timedOut.add(true);
-  }
+  void timeout({int rtMs = 0}) =>
+      _records.add(_record(current, timedOut: true, rtMs: rtMs));
 
-  /// ¿Coincide con la respuesta de la visión normal? Sin respuesta a tiempo
-  /// siempre es fallo, también en el dígito oculto.
-  static bool isCorrect(PlateSpec spec, int? response, bool timedOut) =>
-      !timedOut && response == spec.normalAnswer;
+  ColorResult get result => colorResultOf(_records);
 
-  PlateSummary get summary {
-    final scores = <ColorPlateGroup, PlateScore>{};
-    final reads = <ClassificationRead>[];
-    for (final (i, spec) in _scored.indexed) {
-      final g = groupOf(spec.kind);
-      final old = scores[g] ?? (correct: 0, total: 0);
-      final answered = i < _responses.length;
-      final ok = answered && isCorrect(spec, _responses[i], _timedOut[i]);
-      scores[g] = (correct: old.correct + (ok ? 1 : 0), total: old.total + 1);
-      if (spec.kind == PlateKind.classification) {
-        reads.add(
-          answered && !_timedOut[i]
-              ? readClassification(spec, _responses[i])
-              : ClassificationRead.none,
-        );
-      }
-    }
-    return PlateSummary(
-      scores: scores,
-      timeouts: _timedOut.where((t) => t).length,
-      reads: reads,
-    );
-  }
+  static PlateRecord _record(
+    PlateSpec spec, {
+    int? response,
+    Set<int> tapped = const {},
+    bool timedOut = false,
+    int rtMs = 0,
+  }) => PlateRecord(
+    kind: switch (spec.kind) {
+      PlateKind.vanishing => PlateRecordKind.vanishing,
+      PlateKind.transformation => PlateRecordKind.transformation,
+      PlateKind.redGreenLadder => PlateRecordKind.redGreenLadder,
+      PlateKind.tritanLadder => PlateRecordKind.tritanLadder,
+      PlateKind.blank => PlateRecordKind.blank,
+      PlateKind.demo ||
+      PlateKind.ladderDemo => throw ArgumentError('La práctica no se registra'),
+    },
+    number: spec.kind.quadrants ? null : spec.number,
+    altNumber: spec.altNumber,
+    level: spec.level,
+    deltaUv: spec.delta,
+    figures: [for (final f in spec.figures) f.record],
+    response: timedOut ? null : response,
+    tapped: timedOut ? const {} : tapped,
+    timedOut: timedOut,
+    rtMs: rtMs,
+  );
 
   /// Cambia la demostración por otra con otro número.
   void replaceDemo() => _demo = _newDemo(_random, _demo.number);
 
-  /// Cambia la lámina actual por otra del mismo tipo y nivel, con otro número.
+  /// Cambia la práctica de la escalera por otra.
+  void replaceLadderDemo() => _ladderDemo = _newLadderDemo(_random);
+
+  /// Cambia la lámina actual por otra del mismo tipo y nivel: otro número
+  /// en el cribado; otros cuadrantes y formas en la escalera.
   void replaceCurrent() {
-    final old = _scored[index];
+    final old = _items[index];
     final seed = _seed(_random);
-    _scored[index] = switch (old.kind) {
+    _items[index] = switch (old.kind) {
       PlateKind.transformation => () {
         final pairs = transformationPairs
             .where((p) => p.$1 != old.number)
@@ -323,21 +224,17 @@ class ColorExam {
         number: _otherNumber(_random, old.number),
         delta: old.delta,
       ),
-      PlateKind.hidden => PlateSpec.hidden(
+      PlateKind.redGreenLadder || PlateKind.tritanLadder => PlateSpec.ladder(
+        kind: old.kind,
         seed: seed,
-        number: _otherNumber(_random, old.number),
-      ),
-      PlateKind.tritan => PlateSpec.tritan(
-        seed: seed,
-        number: _otherNumber(_random, old.number),
+        level: old.level!,
         delta: old.delta,
+        figures: _place(_random, [
+          for (final f in old.figures) (f.axis, f.side),
+        ], avoid: old.occupied),
       ),
-      PlateKind.classification => PlateSpec.classification(
-        seed: seed,
-        number: _otherNumber(_random, old.number),
-        protanLeft: old.protanLeft,
-      ),
-      PlateKind.demo => old,
+      PlateKind.blank => PlateSpec.blank(seed: seed),
+      PlateKind.demo || PlateKind.ladderDemo => old,
     };
   }
 
@@ -368,48 +265,94 @@ class ColorExam {
     return PlateSpec.demo(seed: _seed(random), number: n);
   }
 
-  /// 14 láminas de cribado al azar y, al final, las 4 de clasificación
-  /// (como en Ishihara, donde la clasificación va después).
-  static List<PlateSpec> _build(math.Random random) {
-    final pairs = [...transformationPairs]..shuffle(random);
-    // Mitad de 1 cifra y mitad de 2; los dos niveles, por igual.
-    final vanishing = [
-      for (var i = 0; i < ColorProtocol.vanishingPlates; i++)
-        (i.isEven ? 1 : 2, i < 3 ? strongVanishingDelta : weakVanishingDelta),
+  static PlateSpec _newLadderDemo(math.Random random) => PlateSpec.ladderDemo(
+    seed: _seed(random),
+    figures: _place(random, const [
+      (PlateAxis.achromatic, reddish),
+      (PlateAxis.achromatic, reddish),
+    ]),
+  );
+
+  /// Figuras en cuadrantes distintos al azar, con formas distintas. Con
+  /// [avoid], los cuadrantes cambian (la lámina vista no se repite igual).
+  static List<PlateFigure> _place(
+    math.Random random,
+    List<(PlateAxis, int)> figures, {
+    Set<int> avoid = const {},
+  }) {
+    List<int> quadrants;
+    do {
+      quadrants = [0, 1, 2, 3]..shuffle(random);
+    } while (avoid.isNotEmpty &&
+        quadrants.take(figures.length).toSet().containsAll(avoid));
+    final shapes = [...FigureShape.values]..shuffle(random);
+    return [
+      for (final (i, (axis, side)) in figures.indexed)
+        PlateFigure(
+          quadrant: quadrants[i],
+          axis: axis,
+          shape: shapes[i],
+          side: side,
+        ),
     ];
-    final screening = [
-      for (final (a, b) in pairs.take(ColorProtocol.transformationPlates))
-        PlateSpec.transformation(seed: _seed(random), number: a, altNumber: b),
-      for (final (slots, delta) in vanishing)
+  }
+
+  static List<PlateSpec> _build(math.Random random) {
+    // Cribado: 3 desaparición (1 o 2 cifras) y 2 transformación, al azar.
+    final pairs = [...transformationPairs]..shuffle(random);
+    final screening = <PlateSpec>[
+      for (final (i, delta) in ColorProtocol.vanishingDeltas.indexed)
         PlateSpec.vanishing(
           seed: _seed(random),
-          number: _number(random, slots),
+          number: _number(random, i.isEven ? 2 : 1),
           delta: delta,
         ),
-      for (var i = 0; i < ColorProtocol.hiddenPlates; i++)
-        PlateSpec.hidden(seed: _seed(random), number: _number(random, 1)),
-      PlateSpec.tritan(
-        seed: _seed(random),
-        number: _number(random, 1),
-        delta: strongTritanDelta,
-      ),
-      PlateSpec.tritan(
-        seed: _seed(random),
-        number: _number(random, 2),
-        delta: weakTritanDelta,
-      ),
+      for (final (a, b) in pairs.take(ColorProtocol.transformationPlates))
+        PlateSpec.transformation(seed: _seed(random), number: a, altNumber: b),
     ]..shuffle(random);
-    final left = [
-      for (var i = 0; i < ColorProtocol.classificationPlates; i++) i.isEven,
-    ]..shuffle(random);
-    return [
-      ...screening,
-      for (final l in left)
-        PlateSpec.classification(
+
+    // Escalera rojo-verde: en cada nivel, la primera lámina lleva la figura
+    // protán rojiza y la deután verdosa, y la segunda al revés (lado
+    // alterno, como KAMS). Si el lado verdoso no cabe en sRGB, ambas van
+    // por el rojizo (ver [redGreenLadder]).
+    final ladder = <PlateSpec>[
+      for (final (k, level) in redGreenLadder.indexed)
+        for (var j = 0; j < ColorProtocol.redGreenPlatesPerLevel; j++)
+          PlateSpec.ladder(
+            kind: PlateKind.redGreenLadder,
+            seed: _seed(random),
+            level: k + 1,
+            delta: level.delta,
+            figures: _place(random, [
+              (
+                PlateAxis.protan,
+                level.alternates && j.isOdd ? greenish : reddish,
+              ),
+              (
+                PlateAxis.deutan,
+                level.alternates && j.isEven ? greenish : reddish,
+              ),
+            ]),
+          ),
+      for (final (j, t) in ColorProtocol.tritanLevels.indexed)
+        PlateSpec.ladder(
+          kind: PlateKind.tritanLadder,
           seed: _seed(random),
-          number: _number(random, 2),
-          protanLeft: l,
+          level: t,
+          delta: tritanLadder[t - 1].delta,
+          figures: _place(random, [
+            (
+              PlateAxis.tritan,
+              tritanLadder[t - 1].alternates && j.isOdd ? greenish : reddish,
+            ),
+            (PlateAxis.achromatic, reddish),
+          ]),
         ),
-    ];
+    ]..shuffle(random);
+    // Láminas en blanco intercaladas: una en el primer tramo y otra en el
+    // segundo, nunca al principio ni al final.
+    ladder.insert(3 + random.nextInt(5), PlateSpec.blank(seed: _seed(random)));
+    ladder.insert(10 + random.nextInt(6), PlateSpec.blank(seed: _seed(random)));
+    return [...screening, ...ladder];
   }
 }

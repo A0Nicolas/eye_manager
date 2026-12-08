@@ -6,10 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models.dart';
 import '../../../design/design.dart';
-import '../domain/cct.dart';
 import '../domain/color_exam.dart';
 import '../domain/plates.dart';
-import 'cct_view.dart';
 import 'color_inputs.dart';
 import 'plate_view.dart';
 
@@ -21,17 +19,39 @@ enum _Stage {
   demo,
   demoDone,
   plates,
-  cctIntro,
-  cct,
+  ladderIntro,
+  ladderDemo,
+  ladderDemoDone,
+  ladder,
   done;
 
-  bool get showsStimulus => this == demo || this == plates || this == cct;
-  bool get timed => this == demo || this == plates;
+  bool get showsStimulus =>
+      this == demo || this == plates || this == ladderDemo || this == ladder;
+  bool get quadrants => this == ladderDemo || this == ladder;
 }
 
-/// Prueba de visión del color en dos bloques: láminas pseudoisocromáticas
-/// generadas (demostración y 18 láminas) y prueba adaptativa de la C
-/// (estilo Cambridge Colour Test). Cada bloque tiene sus instrucciones.
+/// Lámina de ejemplo de las instrucciones de la escalera: dos figuras por
+/// luminancia, que ve todo el mundo.
+const PlateSpec ladderExampleSpec = PlateSpec.ladderDemo(
+  seed: 11,
+  figures: [
+    PlateFigure(
+      quadrant: 1,
+      axis: PlateAxis.achromatic,
+      shape: FigureShape.circle,
+    ),
+    PlateFigure(
+      quadrant: 2,
+      axis: PlateAxis.achromatic,
+      shape: FigureShape.cross,
+    ),
+  ],
+);
+
+/// Prueba de visión del color en dos bloques, cada uno con sus
+/// instrucciones y su práctica: cribado con números (láminas
+/// pseudoisocromáticas generadas) y escalera de saturación por eje, donde se
+/// tocan los cuadrantes con figura.
 class ColorTestScreen extends StatefulWidget {
   const ColorTestScreen({
     super.key,
@@ -45,8 +65,8 @@ class ColorTestScreen extends StatefulWidget {
   final VoidCallback onExit;
   final math.Random? random;
 
-  /// Densidad real de la pantalla, para que la C mida 4,3° a 40 cm. null =
-  /// la C ocupa el espacio disponible.
+  /// Ya no se usa: era el tamaño de la C de la prueba de anillos (CCT),
+  /// retirada en la fase 3. Se conserva para no romper a quien lo pasa.
   final double? dpi;
 
   /// Reloj monótono; solo se sustituye en pruebas.
@@ -61,18 +81,21 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   final _stopwatch = Stopwatch()..start();
   late final math.Random _random = widget.random ?? math.Random();
   late final ColorExam _exam = ColorExam(_random);
-  late final CctTest _cct = CctTest(_random);
+  late final Plate _example = Plate.generate(ladderExampleSpec);
   late final Ticker _ticker;
   final _elapsed = ValueNotifier(Duration.zero);
 
   _Stage _stage = _Stage.platesIntro;
 
-  /// Estímulo a la vista; null durante la transición en blanco.
+  /// Lámina a la vista; null durante la transición en blanco y tras el
+  /// tiempo de observación.
   Plate? _plate;
-  List<CctDot>? _cctDots;
 
-  /// Cifras escritas en la lámina actual.
+  /// Cifras escritas en la lámina actual (cribado).
   final List<int> _entry = [];
+
+  /// Cuadrantes marcados en la lámina actual (escalera).
+  final Set<int> _taps = {};
 
   /// Cambia con cada estímulo e interrupción: invalida los avisos tardíos.
   int _turn = 0;
@@ -85,9 +108,19 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   Duration get _sinceStart =>
       (widget.now?.call() ?? _stopwatch.elapsed) - _startedAt;
 
-  bool get _visible => _plate != null || _cctDots != null;
+  PlateSpec get _spec => switch (_stage) {
+    _Stage.demo => _exam.demo,
+    _Stage.ladderDemo => _exam.ladderDemo,
+    _ => _exam.current,
+  };
 
-  PlateSpec get _spec => _stage == _Stage.demo ? _exam.demo : _exam.current;
+  Duration get _limit => _stage.quadrants
+      ? ColorProtocol.ladderTimeLimit
+      : ColorProtocol.timeLimit;
+
+  Duration get _grace => _stage.quadrants
+      ? ColorProtocol.ladderAnswerGrace
+      : ColorProtocol.answerGrace;
 
   @override
   void initState() {
@@ -120,20 +153,21 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     super.dispose();
   }
 
-  /// Oculta el estímulo y pausa. Si ya se había visto, se cambia por otro.
+  /// Oculta la lámina y pausa. Si ya se había visto (o se estaba
+  /// respondiendo), se cambia por otra del mismo tipo y nivel.
   void _interrupt() {
     if (!_stage.showsStimulus || _paused) return;
-    final seen = _visible;
+    final seen = _accepting || _plate != null;
     _clearStimulus();
     _paused = true;
     if (!seen) return;
     switch (_stage) {
       case _Stage.demo:
         _exam.replaceDemo();
-      case _Stage.plates:
-        _exam.replaceCurrent();
+      case _Stage.ladderDemo:
+        _exam.replaceLadderDemo();
       default:
-        _cct.replaceCurrent();
+        _exam.replaceCurrent();
     }
   }
 
@@ -143,11 +177,11 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     _ticker.stop();
     _accepting = false;
     _plate = null;
-    _cctDots = null;
     _entry.clear();
+    _taps.clear();
   }
 
-  /// Entra en [stage], o en su estímulo siguiente, pasando por el blanco.
+  /// Entra en [stage], o en su lámina siguiente, pasando por el blanco.
   void _enter(_Stage stage) {
     setState(() {
       _clearStimulus();
@@ -158,24 +192,12 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     if (stage.showsStimulus) _prepare(_turn);
   }
 
-  /// Genera el estímulo con el blanco ya en pantalla y lo muestra al terminar.
+  /// Genera la lámina con el blanco ya en pantalla y la muestra al terminar.
   void _prepare(int turn) => _afterFrames(2, turn, () {
-    final Plate? plate;
-    final List<CctDot>? dots;
-    if (_stage == _Stage.cct) {
-      final t = _cct.current;
-      plate = null;
-      dots = cctDots(seed: t.seed, axis: t.axis, level: t.level, gap: t.gap);
-    } else {
-      plate = Plate.generate(_spec);
-      dots = null;
-    }
+    final plate = Plate.generate(_spec);
     _timer = Timer(plateGap, () {
-      setState(() {
-        _plate = plate;
-        _cctDots = dots;
-      });
-      // El primer cuadro lo pinta; en el segundo ya se envió a la pantalla.
+      setState(() => _plate = plate);
+      // El primer cuadro la pinta; en el segundo ya se envió a la pantalla.
       _afterFrames(2, turn, _start);
     });
   });
@@ -190,30 +212,38 @@ class _ColorTestScreenState extends State<ColorTestScreen>
 
   void _start() {
     setState(() => _accepting = true);
-    if (!_stage.timed) return;
     _startedAt += _sinceStart;
-    _timer = Timer(ColorProtocol.timeLimit, _hidePlate);
+    _timer = Timer(_limit, _hidePlate);
     _ticker.start();
   }
 
-  /// Fin de los 3 s de observación: se oculta la lámina y queda un margen
-  /// para terminar de escribir.
+  /// Fin del tiempo de observación: se oculta la lámina y queda un margen
+  /// para terminar de responder.
   void _hidePlate() {
     if (!mounted) return;
     setState(() => _plate = null);
-    _timer = Timer(ColorProtocol.answerGrace, _expire);
+    _timer = Timer(_grace, _expire);
   }
 
-  /// Fin del tiempo: si escribió alguna cifra, cuenta como su respuesta.
+  /// Fin del tiempo: lo que haya escrito o marcado cuenta como respuesta.
   void _expire() {
-    if (_entry.isEmpty) {
-      _finishPlate(expired: true);
+    if (_stage.quadrants) {
+      _taps.isEmpty
+          ? _finishLadder(expired: true)
+          : _finishLadder(taps: {..._taps}, force: true);
     } else {
-      _finishPlate(number: _entryNumber, force: true);
+      _entry.isEmpty
+          ? _finishPlate(expired: true)
+          : _finishPlate(number: _entryNumber, force: true);
     }
   }
 
   int get _entryNumber => _entry.fold(0, (a, d) => a * 10 + d);
+
+  int get _rtMs => _sinceStart.inMilliseconds;
+
+  bool _late(bool force, bool empty) =>
+      !force && empty && _sinceStart >= _limit + _grace;
 
   void _digit(int d) {
     if (!_accepting) return;
@@ -228,26 +258,47 @@ class _ColorTestScreenState extends State<ColorTestScreen>
       _enter(_Stage.demoDone);
       return;
     }
-    final late =
-        !force &&
-        _sinceStart >= ColorProtocol.timeLimit + ColorProtocol.answerGrace;
-    if (expired || (late && _entry.isEmpty)) {
-      _exam.timeout();
+    if (expired || _late(force, _entry.isEmpty)) {
+      _exam.timeout(rtMs: _rtMs);
     } else {
-      _exam.answer(number);
+      _exam.answerNumber(number, rtMs: _rtMs);
     }
-    _enter(_exam.done ? _Stage.cctIntro : _Stage.plates);
+    _next();
   }
 
-  void _answerCct(CctGap? gap) {
+  void _toggle(int q) {
     if (!_accepting) return;
-    _cct.answer(gap);
-    _cct.done ? _complete() : _enter(_Stage.cct);
+    setState(() => _taps.contains(q) ? _taps.remove(q) : _taps.add(q));
   }
 
-  void _complete() {
-    _enter(_Stage.done);
-    widget.onDone(colorResultOf(_exam.summary, _cct.result));
+  void _finishLadder({
+    Set<int> taps = const {},
+    bool expired = false,
+    bool force = false,
+  }) {
+    if (!_accepting) return;
+    if (_stage == _Stage.ladderDemo) {
+      _exam.replaceLadderDemo();
+      _enter(_Stage.ladderDemoDone);
+      return;
+    }
+    if (expired || _late(force, taps.isEmpty && _taps.isEmpty)) {
+      _exam.timeout(rtMs: _rtMs);
+    } else {
+      _exam.answerTaps(taps, rtMs: _rtMs);
+    }
+    _next();
+  }
+
+  void _next() {
+    if (_exam.done) {
+      _enter(_Stage.done);
+      widget.onDone(_exam.result);
+    } else if (_stage == _Stage.plates && _exam.screeningDone) {
+      _enter(_Stage.ladderIntro);
+    } else {
+      _enter(_stage);
+    }
   }
 
   @override
@@ -256,7 +307,7 @@ class _ColorTestScreenState extends State<ColorTestScreen>
       return _page(
         title: 'Prueba en pausa',
         text:
-            'Tus respuestas se conservan. Si estabas viendo una imagen, la '
+            'Tus respuestas se conservan. Si estabas viendo una lámina, la '
             'cambiaremos por otra. Vuelve a ponerte a 40 cm y continúa.',
         primary: 'Continuar',
         onPrimary: () => _enter(_stage),
@@ -264,7 +315,7 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     }
     return switch (_stage) {
       _Stage.platesIntro => InstructionView(
-        title: 'Visión del color: láminas',
+        title: 'Visión del color: números',
         step: FlowStep.color,
         illustration: const PlatesIllustration(),
         points: const [
@@ -288,8 +339,8 @@ class _ColorTestScreenState extends State<ColorTestScreen>
       _Stage.demoDone => _page(
         title: 'Demostración terminada',
         text:
-            'Ahora verás ${ColorProtocol.scoredPlates} láminas seguidas, con '
-            '3 segundos para cada una. Responde con un solo intento.',
+            'Ahora verás ${ColorProtocol.screeningPlates} láminas seguidas, '
+            'con 3 segundos para cada una. Responde con un solo intento.',
         primary: 'Comenzar las láminas',
         onPrimary: () => _enter(_Stage.plates),
         secondary: SecondaryButton(
@@ -298,26 +349,50 @@ class _ColorTestScreenState extends State<ColorTestScreen>
           onPressed: () => _enter(_Stage.demo),
         ),
       ),
-      _Stage.cctIntro => InstructionView(
-        title: 'Visión del color: anillos',
+      _Stage.ladderIntro => InstructionView(
+        title: 'Visión del color: figuras',
         step: FlowStep.color,
-        illustration: const LandoltIllustration(),
+        illustration: SizedBox(
+          height: 150,
+          child: Semantics(
+            label:
+                'Ejemplo: lámina con un círculo arriba a la derecha y una '
+                'cruz abajo a la izquierda',
+            child: PlateView(plate: _example),
+          ),
+        ),
         points: const [
-          'Verás un anillo de puntos de color con una abertura arriba, '
-              'abajo, a la izquierda o a la derecha.',
-          'Toca la flecha hacia donde está la abertura. Si no ves el '
-              'anillo, toca «No la veo».',
-          'El color se irá haciendo más tenue: es normal dejar de verlo. '
-              'No hay límite de tiempo, pero responde con tu primera '
-              'impresión.',
-          'Dura unos 3 minutos.',
+          'Ahora verás láminas con figuras simples hechas de puntos: un '
+              'círculo, una cruz o un triángulo. En el ejemplo hay un '
+              'círculo arriba a la derecha y una cruz abajo a la izquierda.',
+          'Cada lámina puede tener figuras en ninguno, uno o dos de sus '
+              'cuatro cuadrantes.',
+          'Toca abajo el botón de cada cuadrante donde veas una figura (se '
+              'marca con ✓) y luego «Listo». Si no ves ninguna, toca «No veo '
+              'ninguna».',
+          'Tienes 5 segundos para mirar y 4 más para responder. Algunas '
+              'figuras son muy tenues: es normal no verlas todas.',
+          'Primero harás una práctica, que no cuenta.',
         ],
-        primaryLabel: 'Comenzar los anillos',
-        onPrimary: () => _enter(_Stage.cct),
+        primaryLabel: 'Hacer la práctica',
+        onPrimary: () => _enter(_Stage.ladderDemo),
         onExit: widget.onExit,
       ),
+      _Stage.ladderDemoDone => _page(
+        title: 'Práctica terminada',
+        text:
+            'Ahora verás ${ColorProtocol.ladderPlates} láminas seguidas. '
+            'Marca solo los cuadrantes donde veas una figura.',
+        primary: 'Comenzar las figuras',
+        onPrimary: () => _enter(_Stage.ladder),
+        secondary: SecondaryButton(
+          label: 'Repetir la práctica',
+          icon: Icons.replay_rounded,
+          onPressed: () => _enter(_Stage.ladderDemo),
+        ),
+      ),
       _Stage.demo || _Stage.plates => _buildPlate(),
-      _Stage.cct => _buildCct(),
+      _Stage.ladderDemo || _Stage.ladder => _buildLadder(),
       _Stage.done => const TestScaffold(body: SizedBox.shrink()),
     };
   }
@@ -345,30 +420,32 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     body: Text(text, style: AppText.body),
   );
 
+  Widget _ring() => RepaintBoundary(
+    child: ValueListenableBuilder(
+      valueListenable: _elapsed,
+      builder: (context, elapsed, _) {
+        final limit = _limit.inMicroseconds;
+        final left = math.max(0, limit - elapsed.inMicroseconds);
+        return CountdownRing(
+          remaining: left / limit,
+          seconds: (left / Duration.microsecondsPerSecond).ceil(),
+          size: AppSpacing.control,
+        );
+      },
+    ),
+  );
+
   Widget _buildPlate() => _test(
     header: Row(
       children: [
-        RepaintBoundary(
-          child: ValueListenableBuilder(
-            valueListenable: _elapsed,
-            builder: (context, elapsed, _) {
-              final limit = ColorProtocol.timeLimit.inMicroseconds;
-              final left = math.max(0, limit - elapsed.inMicroseconds);
-              return CountdownRing(
-                remaining: left / limit,
-                seconds: (left / Duration.microsecondsPerSecond).ceil(),
-                size: AppSpacing.control,
-              );
-            },
-          ),
-        ),
+        _ring(),
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: _headerText(
             _stage == _Stage.demo
                 ? 'Demostración'
-                : 'Lámina ${_exam.index + 1} de '
-                      '${ColorProtocol.scoredPlates}',
+                : 'Lámina ${_exam.blockIndex} de '
+                      '${ColorProtocol.screeningPlates}',
           ),
         ),
         if (_plate != null) EntrySlots(slots: _spec.slots, digits: _entry),
@@ -383,27 +460,39 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     body: _plate == null ? null : PlateView(plate: _plate!),
   );
 
-  Widget _buildCct() => _test(
-    header: _headerText('¿Hacia dónde está la abertura?'),
-    footer: GapPad(
-      enabled: _accepting,
-      onGap: _answerCct,
-      onNone: () => _answerCct(null),
-    ),
-    body: _cctDots == null
-        ? null
-        : CctView(
-            dots: _cctDots!,
-            diameterPx: widget.dpi == null
-                ? null
-                : cctFieldDiameterPx(widget.dpi!),
+  Widget _buildLadder() => _test(
+    header: Row(
+      children: [
+        _ring(),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: _headerText(
+            _stage == _Stage.ladderDemo
+                ? 'Práctica: ¿dónde ves figuras?'
+                : 'Figuras ${_exam.blockIndex} de '
+                      '${ColorProtocol.ladderPlates}',
           ),
+        ),
+      ],
+    ),
+    footer: QuadrantPad(
+      enabled: _accepting,
+      selected: _taps,
+      onToggle: _toggle,
+      onNone: () => _finishLadder(),
+      onDone: _taps.isEmpty ? null : () => _finishLadder(taps: {..._taps}),
+    ),
+    body: _plate == null ? null : PlateView(plate: _plate!),
   );
 
-  Widget _headerText(String text) =>
-      Text(text, style: AppText.label.copyWith(color: AppColors.testInk));
+  Widget _headerText(String text) => Text(
+    text,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: AppText.label.copyWith(color: AppColors.testInk),
+  );
 
-  /// Pantalla de estímulo. No escala la letra, para que el estímulo mida lo
+  /// Pantalla de estímulo. No escala la letra, para que la lámina mida lo
   /// mismo con cualquier ajuste del sistema.
   Widget _test({
     required Widget header,

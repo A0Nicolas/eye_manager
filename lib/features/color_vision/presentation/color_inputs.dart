@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/design.dart';
-import '../domain/cct.dart';
 
 /// Tecla neutra, sin animación, con el estilo de las teclas de las pruebas.
 class ColorKey extends StatelessWidget {
@@ -11,6 +10,7 @@ class ColorKey extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.height = 52,
+    this.selected,
   });
   final String semanticLabel;
 
@@ -19,6 +19,10 @@ class ColorKey extends StatelessWidget {
   final Widget child;
   final double height;
 
+  /// Tecla de alternar: null = no lo es; true = marcada (borde grueso y
+  /// fondo gris, además del icono y el texto que ponga [child]).
+  final bool? selected;
+
   @override
   Widget build(BuildContext context) {
     final ink = onTap == null ? AppColors.testDisabledInk : AppColors.testInk;
@@ -26,15 +30,19 @@ class ColorKey extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: semanticLabel,
+      selected: selected,
       onTap: onTap == null ? null : _tap,
       excludeSemantics: true,
       child: Material(
-        color: AppColors.testSurface,
+        color: selected == true ? AppColors.testPressed : AppColors.testSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           side: BorderSide(
+            width: selected == true ? 3 : 1,
             color: onTap == null
                 ? AppColors.testPressed
+                : selected == true
+                ? AppColors.testInk
                 : AppColors.testOutline,
           ),
         ),
@@ -194,81 +202,121 @@ class EntrySlots extends StatelessWidget {
   );
 }
 
-/// Respuesta de la C: 4 direcciones en cruz y «No la veo» en el centro.
-class GapPad extends StatelessWidget {
-  const GapPad({
+/// Respuesta de la escalera: un botón por cuadrante (se marca y desmarca),
+/// «No veo ninguna» y «Listo».
+class QuadrantPad extends StatelessWidget {
+  const QuadrantPad({
     super.key,
-    required this.onGap,
+    required this.selected,
+    required this.onToggle,
     required this.onNone,
+    required this.onDone,
     this.enabled = true,
   });
-  final ValueChanged<CctGap> onGap;
+
+  /// Cuadrantes marcados (0 = arriba izquierda … 3 = abajo derecha).
+  final Set<int> selected;
+  final ValueChanged<int> onToggle;
   final VoidCallback onNone;
+
+  /// null = «Listo» deshabilitado (sin cuadrantes marcados).
+  final VoidCallback? onDone;
   final bool enabled;
 
-  static const noneLabel = 'No la veo';
-  static const double keyHeight = 60;
+  static const noneLabel = 'No veo ninguna';
+  static const doneLabel = 'Listo';
+  static const selectedLabel = 'Marcado';
+  static const noneKey = ValueKey('quadrant-none');
+  static const doneKey = ValueKey('quadrant-done');
+  static ValueKey<String> quadrantKey(int q) => ValueKey('quadrant-$q');
 
-  static const _icons = {
-    CctGap.up: (Icons.arrow_upward_rounded, 'arriba'),
-    CctGap.right: (Icons.arrow_forward_rounded, 'la derecha'),
-    CctGap.down: (Icons.arrow_downward_rounded, 'abajo'),
-    CctGap.left: (Icons.arrow_back_rounded, 'la izquierda'),
-  };
+  static const quadrantNames = [
+    'Arriba izquierda',
+    'Arriba derecha',
+    'Abajo izquierda',
+    'Abajo derecha',
+  ];
+  static const _icons = [
+    Icons.north_west_rounded,
+    Icons.north_east_rounded,
+    Icons.south_west_rounded,
+    Icons.south_east_rounded,
+  ];
+  static const double keyHeight = 56;
 
   @override
   Widget build(BuildContext context) => Center(
     heightFactor: 1,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
+      constraints: const BoxConstraints(maxWidth: 420),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpacing.sm,
         children: [
-          _row([null, CctGap.up, null]),
+          for (final row in [0, 2])
+            Row(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final q in [row, row + 1]) Expanded(child: _quadrant(q)),
+              ],
+            ),
           Row(
             spacing: AppSpacing.sm,
             children: [
-              Expanded(child: _gap(CctGap.left)),
               Expanded(
                 child: ColorKey(
-                  key: const ValueKey(noneLabel),
+                  key: noneKey,
                   semanticLabel: noneLabel,
                   height: keyHeight,
                   onTap: enabled ? onNone : null,
                   child: const Text(
-                    noneLabel,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    'No veo\nninguna',
+                    textAlign: TextAlign.center,
+                    style: _labelStyle,
                   ),
                 ),
               ),
-              Expanded(child: _gap(CctGap.right)),
+              Expanded(
+                child: ColorKey(
+                  key: doneKey,
+                  semanticLabel: doneLabel,
+                  height: keyHeight,
+                  onTap: enabled ? onDone : null,
+                  child: const Text(doneLabel, style: _labelStyle),
+                ),
+              ),
             ],
           ),
-          _row([null, CctGap.down, null]),
         ],
       ),
     ),
   );
 
-  Widget _row(List<CctGap?> gaps) => Row(
-    spacing: AppSpacing.sm,
-    children: [
-      for (final g in gaps)
-        Expanded(
-          child: g == null ? const SizedBox(height: keyHeight) : _gap(g),
-        ),
-    ],
+  static const _labelStyle = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w700,
+    height: 1.1,
   );
 
-  Widget _gap(CctGap g) {
-    final (icon, label) = _icons[g]!;
+  Widget _quadrant(int q) {
+    final on = selected.contains(q);
     return ColorKey(
-      key: ValueKey(g),
-      semanticLabel: 'Abertura hacia $label',
+      key: quadrantKey(q),
+      semanticLabel: 'Figura ${quadrantNames[q].toLowerCase()}',
       height: keyHeight,
-      onTap: enabled ? () => onGap(g) : null,
-      child: Icon(icon),
+      selected: on,
+      onTap: enabled ? () => onToggle(q) : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Icon(on ? Icons.check_circle_rounded : _icons[q], size: 26),
+          Text(
+            on ? '${quadrantNames[q]}\n$selectedLabel' : quadrantNames[q],
+            style: _labelStyle.copyWith(fontSize: 15),
+          ),
+        ],
+      ),
     );
   }
 }
