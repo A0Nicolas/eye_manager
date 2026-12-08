@@ -94,8 +94,6 @@ Map<String, Widget> _components() => {
   },
   'PhoneDistance': const PhoneDistanceIllustration(),
   'Landolt': const LandoltIllustration(),
-  'Dial': const DialIllustration(),
-  'Duochrome': const DuochromeIllustration(),
   'Plates': const PlatesIllustration(),
   'Ruler': const RulerIllustration(),
   'GoodLight': const GoodLightIllustration(),
@@ -484,7 +482,7 @@ void main() {
     for (final text in [
       'Eye Manager',
       'Agudeza visual',
-      'Refracción',
+      'Sensibilidad al contraste',
       'Visión del color',
     ]) {
       expect(find.text(text), findsOneWidget);

@@ -11,7 +11,7 @@ enum FlowStep {
   questionnaire('Preguntas'),
   calibration('Calibración'),
   acuity('Agudeza'),
-  refraction('Refracción'),
+  contrast('Contraste'),
   color('Color'),
   result('Resultado');
 

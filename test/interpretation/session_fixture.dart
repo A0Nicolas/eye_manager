@@ -59,6 +59,13 @@ SessionResult session({
         on ? duo : DuochromeAnswer.equal,
       ),
     );
+    // Contraste normal (fase 3): obligatorio para que la sesión esté
+    // completa.
+    s.contrast[e] = ContrastResult(
+      eye: e,
+      logCsCenti: 180,
+      ceilingLogCsCenti: 195,
+    );
   }
   return s;
 }

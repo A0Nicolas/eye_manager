@@ -11,8 +11,7 @@ import 'package:eye_manager/features/acuity/presentation/acuity_screen.dart';
 import 'package:eye_manager/features/calibration/presentation/calibration_screen.dart';
 import 'package:eye_manager/features/calibration/presentation/distance_check_view.dart';
 import 'package:eye_manager/features/color_vision/presentation/color_test_screen.dart';
-import 'package:eye_manager/features/refraction/domain/refraction.dart';
-import 'package:eye_manager/features/refraction/presentation/refraction_screen.dart';
+import 'package:eye_manager/features/contrast/presentation/contrast_screen.dart';
 import 'package:eye_manager/features/auth/domain/api_error.dart';
 import 'package:eye_manager/features/history/data/session_repository.dart';
 import 'package:eye_manager/features/questionnaire/presentation/questionnaire_screen.dart';
@@ -134,7 +133,7 @@ void main() {
     await answerQuestionnaire(tester);
     screen<CalibrationScreen>(tester).onDone(calibration);
     await settle(tester);
-    // Un solo cambio de ojo: agudeza y refracción del derecho, luego del
+    // Un solo cambio de ojo: agudeza y contraste del derecho, luego del
     // izquierdo.
     for (final (eye, centi) in [(Eye.right, 0), (Eye.left, 50)]) {
       final a = screen<AcuityScreen>(tester);
@@ -143,19 +142,17 @@ void main() {
       expect(a.demo, calibration.demo);
       a.onDone(AcuityResult(eye: eye, logMarCenti: centi));
       await settle(tester);
-      final r = screen<RefractionScreen>(tester);
+      final r = screen<ContrastScreen>(tester);
       expect(r.eye, eye);
+      expect(r.dpi, 260.11);
       expect(r.demo, calibration.demo);
       // La distancia sigue bien: no vuelve a pedir taparse el ojo.
       expect(r.checkFirst, isFalse);
       r.onDone(
-        refractionResult(
-          eye,
-          dialMeridians: const [null, null, null],
-          duochromeAnswers: List.filled(
-            4,
-            eye == Eye.left ? DuochromeAnswer.red : DuochromeAnswer.equal,
-          ),
+        ContrastResult(
+          eye: eye,
+          logCsCenti: eye == Eye.left ? 135 : 180,
+          ceilingLogCsCenti: 195,
         ),
       );
       await settle(tester);
@@ -203,7 +200,9 @@ void main() {
     expect(s.valid, isTrue);
     expect(s.acuity[Eye.right]!.logMarCenti, 0);
     expect(s.acuity[Eye.left]!.logMarCenti, 50);
-    expect(s.refraction[Eye.left]!.duochrome, DuochromeAnswer.red);
+    expect(s.contrast[Eye.right]!.logCsCenti, 180);
+    expect(s.contrast[Eye.left]!.logCsCenti, 135);
+    expect(s.refraction, isEmpty);
     expect(s.questionnaire!.score, 8);
     expect(s.questionnaire!.positive, isTrue);
     expect(find.text('Molestias frecuentes al usar pantallas'), findsOneWidget);
@@ -212,7 +211,7 @@ void main() {
     expect(find.textContaining('Sospecha de miopía'), findsNothing);
   });
 
-  testWidgets('si la distancia no está bien, la refracción la comprueba', (
+  testWidgets('si la distancia no está bien, el contraste la comprueba', (
     tester,
   ) async {
     await pumpFlow(tester);
@@ -225,9 +224,11 @@ void main() {
     screen<AcuityScreen>(tester)
         .onDone(const AcuityResult(eye: Eye.right, logMarCenti: 0));
     await settle(tester);
-    final r = screen<RefractionScreen>(tester);
+    final r = screen<ContrastScreen>(tester);
     expect(r.eye, Eye.right);
     expect(r.checkFirst, isTrue);
+    await tester.tap(find.text('Empezar'));
+    await settle(tester);
     expect(find.byType(DistanceCheckView), findsOneWidget);
   });
 

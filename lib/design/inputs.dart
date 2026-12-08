@@ -286,11 +286,15 @@ class DirectionPad extends StatelessWidget {
     this.onUnsure,
     this.enabled = true,
     this.diagonals = true,
+    this.unsureLabel = 'No la distingo',
   });
   final ValueChanged<OptotypeDirection> onDirection;
 
   /// null oculta «No la distingo».
   final VoidCallback? onUnsure;
+
+  /// Texto de la tecla central, p. ej. «No la veo» en la prueba de contraste.
+  final String unsureLabel;
   final bool enabled;
 
   /// false deshabilita las diagonales: en tamaños pequeños solo hay 4
@@ -335,16 +339,16 @@ class DirectionPad extends StatelessWidget {
       if (onUnsure == null) return const SizedBox(height: keyHeight);
       return _TestKey(
         key: unsureKey,
-        semanticLabel: 'No la distingo',
+        semanticLabel: unsureLabel,
         height: keyHeight,
         onTap: enabled ? onUnsure : null,
-        child: const SizedBox(
+        child: SizedBox(
           width: 84,
           child: Text(
-            'No la distingo',
+            unsureLabel,
             textAlign: TextAlign.center,
             maxLines: 2,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
         ),
       );

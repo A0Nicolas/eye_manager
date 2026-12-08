@@ -49,8 +49,6 @@ abstract final class AppColors {
   static const skinShade = Color(0xFFD39A70);
   static const hair = Color(0xFF3A2A25);
   static const lamp = Color(0xFFFFD36B);
-  static const duoRed = Color(0xFFD8433A);
-  static const duoGreen = Color(0xFF4DAA57);
   static const plateDot = Color(0xFF9DB8A0);
   static const plateFigure = Color(0xFFD9824B);
 }

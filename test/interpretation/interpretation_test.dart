@@ -165,7 +165,7 @@ void main() {
   final removals = <String, void Function(SessionResult)>{
     'todo': (s) {
       s.acuity.clear();
-      s.refraction.clear();
+      s.contrast.clear();
       s.calibration = null;
       s.color = null;
     },
@@ -173,7 +173,7 @@ void main() {
     'color': (s) => s.color = null,
     for (final e in Eye.values) ...{
       'agudeza $e': (s) => s.acuity.remove(e),
-      'refracción $e': (s) => s.refraction.remove(e),
+      'contraste $e': (s) => s.contrast.remove(e),
     },
   };
   for (final MapEntry(:key, :value) in removals.entries) {
