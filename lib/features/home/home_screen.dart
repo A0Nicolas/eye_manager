@@ -137,9 +137,10 @@ class HomeScreen extends StatelessWidget {
                                     'Indica hacia dónde se abre un anillo',
                                   ),
                                   _Item(
-                                    Icons.blur_on_rounded,
-                                    'Refracción',
-                                    'Compara líneas y fondos de color',
+                                    Icons.contrast_rounded,
+                                    'Sensibilidad al contraste',
+                                    'Indica hacia dónde se abre un anillo '
+                                        'cada vez más claro',
                                   ),
                                   _Item(
                                     Icons.palette_rounded,

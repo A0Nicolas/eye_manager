@@ -510,9 +510,9 @@ class SessionResult {
     SessionStage.questionnaire,
     SessionStage.calibration,
     SessionStage.acuity,
-    // Fase 3: el agente dev-contraste cambia refraction por contrast al
-    // integrar la nueva prueba en el flujo.
-    SessionStage.refraction,
+    // Fase 3: el contraste reemplaza al dial y la duocromática (refraction),
+    // que solo exigen las sesiones antiguas.
+    SessionStage.contrast,
     SessionStage.color,
   };
 

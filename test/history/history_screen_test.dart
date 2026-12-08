@@ -46,6 +46,7 @@ SessionResult at(String code, int day, {int? centi = 0}) {
     ..calibration = s.calibration
     ..acuity.addAll(s.acuity)
     ..refraction.addAll(s.refraction)
+    ..contrast.addAll(s.contrast)
     ..color = s.color;
 }
 

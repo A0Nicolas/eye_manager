@@ -383,60 +383,6 @@ class LandoltIllustration extends StatelessWidget {
   );
 }
 
-/// Dial astigmático.
-class DialIllustration extends StatelessWidget {
-  const DialIllustration({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      _Scene('Dial con líneas en forma de reloj, numeradas del 1 al 12', (c) {
-        const o = Offset(160, 95);
-        c.drawCircle(o, 86, _fill(AppColors.surface));
-        for (var h = 1; h <= 12; h++) {
-          final a = h * math.pi / 6 - math.pi / 2;
-          for (final d in [-3.2, 0.0, 3.2]) {
-            final n = Offset.fromDirection(a + math.pi / 2, d);
-            c.drawLine(
-              o + Offset.fromDirection(a, 20) + n,
-              o + Offset.fromDirection(a, 62) + n,
-              Paint()
-                ..color = AppColors.testBlack
-                ..strokeWidth = 1.6,
-            );
-          }
-          _text(c, '$h', o + Offset.fromDirection(a, 74), size: 12);
-        }
-      });
-}
-
-/// Prueba duocromática.
-class DuochromeIllustration extends StatelessWidget {
-  const DuochromeIllustration({super.key});
-
-  @override
-  Widget build(BuildContext context) => _Scene(
-    'Dos mitades, una roja y otra verde, con anillos negros iguales',
-    (c) {
-      c.save();
-      c.clipRRect(_rr(50, 28, 220, 110, 20));
-      c.drawRect(
-        const Rect.fromLTWH(50, 28, 110, 110),
-        _fill(AppColors.duoRed),
-      );
-      c.drawRect(
-        const Rect.fromLTWH(160, 28, 110, 110),
-        _fill(AppColors.duoGreen),
-      );
-      c.restore();
-      for (final x in [105.0, 215.0]) {
-        _landolt(c, Offset(x, 83), 56, x < 160 ? 0 : math.pi);
-      }
-      _text(c, 'Rojo', const Offset(105, 158), size: 16);
-      _text(c, 'Verde', const Offset(215, 158), size: 16);
-    },
-  );
-}
-
 /// Lámina de color con un número y el teclado.
 class PlatesIllustration extends StatelessWidget {
   const PlatesIllustration({super.key});

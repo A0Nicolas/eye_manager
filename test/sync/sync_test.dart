@@ -24,6 +24,7 @@ SessionResult at(String code, int day) {
     ..calibration = s.calibration
     ..acuity.addAll(s.acuity)
     ..refraction.addAll(s.refraction)
+    ..contrast.addAll(s.contrast)
     ..color = s.color;
 }
 

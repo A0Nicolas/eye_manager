@@ -11,10 +11,10 @@ import '../features/calibration/data/camera_distance_monitor.dart';
 import '../features/calibration/presentation/calibration_screen.dart';
 import '../features/calibration/presentation/distance_check_view.dart';
 import '../features/color_vision/presentation/color_test_screen.dart';
+import '../features/contrast/presentation/contrast_screen.dart';
 import '../features/history/data/exporter.dart';
 import '../features/history/data/session_repository.dart';
 import '../features/questionnaire/presentation/questionnaire_screen.dart';
-import '../features/refraction/presentation/refraction_screen.dart';
 import '../features/result/presentation/result_screen.dart';
 import '../features/sync/data/sync_service.dart';
 
@@ -32,17 +32,17 @@ enum _Stage {
   // Un solo cambio de ojo: las dos pruebas del derecho y luego las del
   // izquierdo.
   acuityRight,
-  refractionRight,
+  contrastRight,
   acuityLeft,
-  refractionLeft,
+  contrastLeft,
   colorCheck,
   color,
   result,
 }
 
-/// Recorre preguntas → calibración → agudeza y refracción de cada ojo →
-/// color → resultado. Es dueño
-/// de la sesión y de la cámara; al salir libera cámara y brillo.
+/// Recorre preguntas → calibración → agudeza y contraste de cada ojo →
+/// color → resultado. Es dueño de la sesión y de la cámara; al salir libera
+/// cámara y brillo.
 class SessionFlow extends StatefulWidget {
   const SessionFlow({
     super.key,
@@ -177,18 +177,18 @@ class _SessionFlowState extends State<SessionFlow> {
     },
   );
 
-  Widget _refraction(Eye eye, _Stage next) => RefractionScreen(
+  Widget _contrast(Eye eye, _Stage next) => ContrastScreen(
     eye: eye,
     dpi: _dpi!,
     monitor: _monitor,
     demo: _demo,
-    distanceCheck: (ready) => _check(eye, FlowStep.refraction, ready),
+    distanceCheck: (ready) => _check(eye, FlowStep.contrast, ready),
     // Viene de la agudeza del mismo ojo: si la distancia sigue bien, no
     // vuelve a pedir taparse el ojo. Si no, la comprueba.
     checkFirst: _monitor.status != DistanceStatus.ok,
     onExit: _exit,
     onDone: (r) {
-      _session.refraction[eye] = r;
+      _session.contrast[eye] = r;
       _go(next);
     },
   );
@@ -242,10 +242,10 @@ class _SessionFlowState extends State<SessionFlow> {
             _go(_Stage.acuityRight);
           },
         ),
-        _Stage.acuityRight => _acuity(Eye.right, _Stage.refractionRight),
-        _Stage.refractionRight => _refraction(Eye.right, _Stage.acuityLeft),
-        _Stage.acuityLeft => _acuity(Eye.left, _Stage.refractionLeft),
-        _Stage.refractionLeft => _refraction(Eye.left, _Stage.colorCheck),
+        _Stage.acuityRight => _acuity(Eye.right, _Stage.contrastRight),
+        _Stage.contrastRight => _contrast(Eye.right, _Stage.acuityLeft),
+        _Stage.acuityLeft => _acuity(Eye.left, _Stage.contrastLeft),
+        _Stage.contrastLeft => _contrast(Eye.left, _Stage.colorCheck),
         // La prueba de color usa ambos ojos: vuelve a exigir distancia y luz.
         _Stage.colorCheck => DistanceCheckView(
           step: FlowStep.color,

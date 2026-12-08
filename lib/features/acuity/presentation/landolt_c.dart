@@ -5,21 +5,25 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/design.dart';
 import '../domain/acuity.dart';
 
-/// Landolt-C negra (proporción 5:1:1) de [diameterPx] píxeles FÍSICOS.
+/// Landolt-C (proporción 5:1:1) de [diameterPx] píxeles FÍSICOS, negra salvo
+/// que se indique [color] (la prueba de contraste la aclara).
 class LandoltC extends LeafRenderObjectWidget {
   const LandoltC({
     super.key,
     required this.diameterPx,
     required this.orientation,
+    this.color = AppColors.testBlack,
   });
   final double diameterPx;
   final LandoltOrientation orientation;
+  final Color color;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderLandoltC(
     diameterPx,
     MediaQuery.devicePixelRatioOf(context),
     orientation,
+    color,
   );
 
   @override
@@ -28,6 +32,7 @@ class LandoltC extends LeafRenderObjectWidget {
         diameterPx,
         MediaQuery.devicePixelRatioOf(context),
         orientation,
+        color,
       );
 }
 
@@ -35,16 +40,23 @@ class LandoltC extends LeafRenderObjectWidget {
 /// para centrar la figura en un píxel físico: así la abertura, que en 0,0 mide
 /// 1,19 px, cubre un píxel entero en vez de repartirse en dos grises.
 class _RenderLandoltC extends RenderBox {
-  _RenderLandoltC(this._px, this._dpr, this._orientation);
+  _RenderLandoltC(this._px, this._dpr, this._orientation, this._color);
   double _px;
   double _dpr;
   LandoltOrientation _orientation;
+  Color _color;
 
-  void update(double px, double dpr, LandoltOrientation orientation) {
+  void update(
+    double px,
+    double dpr,
+    LandoltOrientation orientation,
+    Color color,
+  ) {
     if (px != _px || dpr != _dpr) markNeedsLayout();
     _px = px;
     _dpr = dpr;
     _orientation = orientation;
+    _color = color;
     markNeedsPaint();
   }
 
@@ -71,7 +83,7 @@ class _RenderLandoltC extends RenderBox {
     context.canvas.drawPath(
       landoltPath(offset + local + shift, _px / _dpr, _orientation),
       Paint()
-        ..color = AppColors.testBlack
+        ..color = _color
         ..isAntiAlias = true,
     );
   }
