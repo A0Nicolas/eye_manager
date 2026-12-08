@@ -287,21 +287,24 @@ class _ContrastScreenState extends State<ContrastScreen> {
         ],
       ),
       // Blanco puro (RGB 255): el contraste se calcula sobre este fondo.
-      body: ColoredBox(
-        color: contrastBackground,
-        child: _gap != null
-            ? const SizedBox.expand()
-            : Center(
-                child: Semantics(
-                  image: true,
-                  label: 'Anillo de la prueba',
-                  child: LandoltC(
-                    diameterPx: contrastDiameterPx(widget.dpi),
-                    orientation: c.orientation,
-                    color: Color(c.stimulus.argb),
+      body: RepaintBoundary(
+        key: const ValueKey('stimulus'),
+        child: ColoredBox(
+          color: contrastBackground,
+          child: _gap != null
+              ? const SizedBox.expand()
+              : Center(
+                  child: Semantics(
+                    image: true,
+                    label: 'Anillo de la prueba',
+                    child: LandoltC(
+                      diameterPx: contrastDiameterPx(widget.dpi),
+                      orientation: c.orientation,
+                      color: Color(c.stimulus.argb),
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
       footer: AbsorbPointer(
         absorbing: _gap != null,
