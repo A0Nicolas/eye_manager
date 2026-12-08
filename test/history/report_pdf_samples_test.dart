@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:eye_manager/core/models.dart';
+import 'package:eye_manager/features/color_vision/domain/color_exam.dart';
 import 'package:eye_manager/features/color_vision/domain/color_math.dart';
 import 'package:eye_manager/features/color_vision/domain/color_profile.dart';
 import 'package:eye_manager/features/history/data/report_pdf.dart';
@@ -52,6 +53,17 @@ SessionResult _session({
   return s;
 }
 
+/// Respuestas poco confiables: toca cuadrantes en las láminas en blanco.
+ColorResult _unreliable() {
+  final base = simulatedColorResult(vision: Vision.protan, seed: 2);
+  return colorResultOf([
+    for (final r in base.records)
+      r.kind == PlateRecordKind.blank
+          ? PlateRecord(kind: r.kind, tapped: const {0, 2}, rtMs: 900)
+          : r,
+  ]);
+}
+
 final _cases = {
   'EM-NORMAL': _session(
     code: 'EM-NORMAL',
@@ -75,6 +87,7 @@ final _cases = {
     code: 'EM-TRITAN',
     color: simulatedColorResult(vision: Vision.tritan),
   ),
+  'EM-POCOFIABLE': _session(code: 'EM-POCOFIABLE', color: _unreliable()),
   'EM-CONTRASTE': _session(
     code: 'EM-CONTRASTE',
     color: simulatedColorResult(vision: Vision.normal, seed: 1),
@@ -117,6 +130,13 @@ void main() {
       interpret(_cases['EM-NORMAL']!).recommendation,
       Recommendation.noFindings,
     );
+    final unreliable = colorProfileOf(_cases['EM-POCOFIABLE']!.color!)!;
+    expect(unreliable.reliable, isFalse);
+    expect(colorProfileSummary(unreliable), isNot(contains('protán')));
+    expect(
+      interpret(_cases['EM-POCOFIABLE']!).recommendation,
+      Recommendation.repeat,
+    );
     final contrast = interpret(_cases['EM-CONTRASTE']!);
     expect(contrast.recommendation, Recommendation.refer);
     expect(contrast.eyes[Eye.left]!.contrast, ContrastStatus.doubtful);
@@ -148,7 +168,21 @@ void main() {
       unorderedEquals(['protan', 'deutan', 'tritan']),
     );
     expect(profile['reliable'], isA<bool>());
+    expect(profile.containsKey('grade'), isTrue);
+    // Sesión sin láminas registradas (antigua): no lleva perfil.
+    final old = SessionResult(code: 'EM-OLD', date: DateTime(2026))
+      ..color = const ColorResult(correct: 10, total: 12);
+    expect(
+      (sessionUploadPayload(old)['color']! as Map).containsKey('profile'),
+      isFalse,
+    );
     // Debe poder serializarse a JSON tal cual.
     expect(() => jsonEncode(payload), returnsNormally);
+  });
+
+  test('latin1Pdf cambia los símbolos que Helvetica no tiene', () {
+    final out = latin1Pdf('≥ 1,95 · Δu′v′ − ✓ → …');
+    expect(out.runes.every((c) => c <= 0xFF), isTrue);
+    expect(out, contains('1,95'));
   });
 }

@@ -14,10 +14,11 @@ abstract final class ContrastProtocol {
   /// visual" de Leat, Legge y Bullimore 1999 (Optom Vis Sci 76:198).
   static const int referBelowCenti = 150;
 
-  /// Entre 1,50 y 1,65: "por debajo de lo esperado para jóvenes", solo una
-  /// nota del reporte, sin derivar. Elliott, Sanderson y Conkey 1990 (la
-  /// mayoría de los jóvenes ≥ 1,80; mayores ≥ 1,65) y Mäntyjärvi y Laitinen
-  /// 2001 (media monocular de 1,84 entre 20 y 39 años).
+  /// Entre 1,50 y 1,64: solo una nota del reporte, sin derivar. Regla propia
+  /// del prototipo: 1,65 es la norma de los mayores de Elliott, Sanderson y
+  /// Conkey 1990 (en jóvenes la mayoría ≥ 1,80; Mäntyjärvi y Laitinen 2001:
+  /// media monocular de 1,84 entre 20 y 39 años), usada como margen porque
+  /// la pantalla no está calibrada con fotómetro.
   static const int doubtfulBelowCenti = 165;
 
   /// Tamaño angular de la C: 2,85°, el de las letras del Pelli-Robson a 1 m

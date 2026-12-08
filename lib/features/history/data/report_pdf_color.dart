@@ -84,12 +84,18 @@ List<pw.Widget> colorTechnicalWidgets(SessionResult s, Interpretation i) {
     PdfStyles.section(
       'Análisis del posible tipo de dificultad con los colores',
     ),
+    _verdict(p, conclusive: i.valid && p.reliable),
     if (!i.valid)
       pdfText(
         'Sesión no válida: estos datos son solo informativos.',
         style: PdfStyles.small,
+      )
+    else if (!p.reliable)
+      pdfText(
+        'Respuestas poco confiables: el tipo y el grado no se informan; '
+        'conviene repetir la prueba.',
+        style: PdfStyles.small,
       ),
-    _verdict(p),
     pw.SizedBox(height: 6),
     pdfText(
       '1. Índice de error por eje (0 = vio todas las figuras; 100 = no vio '
@@ -115,7 +121,8 @@ List<pw.Widget> colorTechnicalWidgets(SessionResult s, Interpretation i) {
     _ladderTable(p),
     pdfText(
       'Umbral = nivel más saturado con fallos (se exigen 2 o más fallos en el '
-      'eje). Grado (estructura del HRR): leve si solo falla L1-L2, moderado '
+      'eje). El nivel 5 rojo-verde queda en 0,082 y no en 0,090 por la gama '
+      'de colores de la pantalla. Grado (adaptado del HRR): leve si solo falla L1-L2, moderado '
       'desde L3 (T2), fuerte desde L4 (T4).',
       style: PdfStyles.small,
     ),
@@ -145,7 +152,7 @@ List<pw.Widget> colorTechnicalWidgets(SessionResult s, Interpretation i) {
       'Calidad de las respuestas: '
       '${p.reliable ? 'confiable' : 'poco confiable, conviene repetir'}. '
       'Una lectura alternativa (ver otro número en una lámina de '
-      'transformación) es la firma rojo-verde de Ishihara.',
+      'transformación) es típica de la dificultad rojo-verde.',
       style: PdfStyles.small,
     ),
     pdfText(
@@ -158,7 +165,7 @@ List<pw.Widget> colorTechnicalWidgets(SessionResult s, Interpretation i) {
   ];
 }
 
-pw.Widget _verdict(ColorProfile p) => pw.Container(
+pw.Widget _verdict(ColorProfile p, {required bool conclusive}) => pw.Container(
   padding: const pw.EdgeInsets.all(6),
   decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey600)),
   child: pw.Row(
@@ -166,21 +173,23 @@ pw.Widget _verdict(ColorProfile p) => pw.Container(
       pw.Expanded(
         flex: 3,
         child: pdfText(
-          'Posible tipo: ${_typeName(p.type)}',
+          conclusive
+              ? 'Posible tipo: ${_typeName(p.type)}'
+              : 'No concluyente (solo informativo)',
           style: PdfStyles.bold.copyWith(fontSize: 10.5),
         ),
       ),
       pw.Expanded(
         flex: 2,
         child: pdfText(
-          'Grado: ${p.grade == null ? '-' : gradeLabel(p.grade!)}',
+          'Grado: ${!conclusive || p.grade == null ? '-' : gradeLabel(p.grade!)}',
           style: PdfStyles.body,
         ),
       ),
       pw.Expanded(
         flex: 2,
         child: pdfText(
-          'Confianza: ${confidenceLabel(p.confidence)}',
+          'Confianza: ${conclusive ? confidenceLabel(p.confidence) : '-'}',
           style: PdfStyles.body,
         ),
       ),

@@ -1,11 +1,13 @@
 import 'package:eye_manager/core/models.dart';
 import 'package:eye_manager/design/design.dart';
+import 'package:eye_manager/features/color_vision/domain/color_math.dart';
 import 'package:eye_manager/features/refraction/domain/refraction.dart';
 import 'package:eye_manager/features/result/domain/report_text.dart';
 import 'package:eye_manager/features/result/presentation/result_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../color_vision/support/observers.dart';
 import '../interpretation/session_fixture.dart';
 
 const demo = CalibrationResult(
@@ -374,6 +376,12 @@ void main() {
     'demo con signos': signs(const CalibrationResult(demo: true)),
     'no válida sin demo': signs(dark),
     'vacía': SessionResult(code: 'EM-123456789', date: DateTime(2026)),
+    'perfil protán': session()
+      ..color = simulatedColorResult(vision: Vision.protan),
+    'perfil tritán': session()
+      ..color = simulatedColorResult(vision: Vision.tritan),
+    'perfil no válida': signs(dark)
+      ..color = simulatedColorResult(vision: Vision.deutan),
   };
   for (final size in const [Size(384, 853), Size(320, 568)]) {
     for (final scale in [1.0, 1.5]) {
@@ -388,6 +396,18 @@ void main() {
             find.textContaining('No es un diagnóstico').hitTestable(),
             findsOneWidget,
           );
+          // La tarjeta de perfil, si la hay, también cabe al desplazarse.
+          final bars = find.textContaining('Índice de error por eje');
+          if (key.startsWith('perfil')) {
+            await tester.scrollUntilVisible(
+              bars,
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            expect(find.textContaining('· '), findsWidgets);
+          }
           await tester.tap(find.byType(PrimaryButton));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);

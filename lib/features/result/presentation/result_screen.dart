@@ -408,7 +408,7 @@ class _ColorCard extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.md),
             _ProfileBars(p),
-            if (valid && p.type != ColorProfileType.none) ...[
+            if (valid && p.reliable && p.type != ColorProfileType.none) ...[
               const SizedBox(height: AppSpacing.md),
               _Datum('Confianza del tipo', confidenceLabel(p.confidence)),
             ],
@@ -442,6 +442,14 @@ class _ProfileBars extends StatelessWidget {
     PlateAxis.tritan: 'Azul-amarillo (tritán)',
   };
 
+  /// Número y estado en texto: no depende del color de la barra.
+  static String _status(int value, PlateAxis a) {
+    final cut = a == PlateAxis.tritan
+        ? ColorProfileRules.tritanIndex
+        : ColorProfileRules.deficitIndex;
+    return '$value · ${value >= cut ? 'alto' : 'normal'}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -456,7 +464,9 @@ class _ProfileBars extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: Semantics(
-              label: '$label: índice ${profile.errorIndex[a] ?? 0} de 100',
+              label:
+                  '$label: índice ${profile.errorIndex[a] ?? 0} de 100, '
+                  '${_status(profile.errorIndex[a] ?? 0, a)}',
               excludeSemantics: true,
               child: Row(
                 children: [
@@ -468,10 +478,11 @@ class _ProfileBars extends StatelessWidget {
                       minHeight: 8,
                     ),
                   ),
-                  SizedBox(
-                    width: 40,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    flex: 3,
                     child: Text(
-                      '${profile.errorIndex[a] ?? 0}',
+                      _status(profile.errorIndex[a] ?? 0, a),
                       textAlign: TextAlign.end,
                     ),
                   ),

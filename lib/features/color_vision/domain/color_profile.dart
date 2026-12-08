@@ -44,14 +44,16 @@ abstract final class ColorProfileRules {
   /// (regla propia del prototipo).
   static const deficitIndex = 20;
 
-  /// …o con 2 errores o más desde L2: el HRR falla el cribado con 2 errores
-  /// (Cole et al. 2006: sensibilidad 1,00 y especificidad 0,975 con ese
-  /// corte); L1 queda fuera por ser el nivel más cercano al umbral normal.
+  /// …o con 2 errores o más desde L2. Adaptado del corte de 2 errores de
+  /// las láminas de cribado del HRR (Cole et al. 2006, según su resumen);
+  /// aplicarlo a esta escalera propia desde L2 es regla propia del prototipo.
+  /// L1 queda fuera por ser el nivel más cercano al umbral normal.
   static const deficitErrors = 2;
   static const deficitFromLevel = 2;
 
   /// Umbral por eje: el nivel más saturado fallado, siempre que el eje tenga
-  /// 2 errores o más (corte de 2 errores del HRR; Bailey et al. 2004).
+  /// 2 errores o más (adaptado del corte de 2 errores del HRR, Bailey et al.
+  /// 2004; regla propia del prototipo).
   static const thresholdErrors = 2;
 
   /// Tipo por discordancias (principio de Ishihara 22–25 y del HRR): n_PD −
@@ -72,8 +74,10 @@ abstract final class ColorProfileRules {
   /// Confianza alta en tritán con IEE_T ≥ 50 (regla propia).
   static const tritanHighIndex = 50;
 
-  /// Grado (estructura 5/3/2 del HRR; Bailey et al. 2004): moderado con
-  /// algún error en L3 (T2–T3) y fuerte en L4–L5 (T4).
+  /// Grado, adaptado de la estructura 5/3/2 del HRR (Bailey et al. 2004):
+  /// moderado con algún error en L3 (T2–T3) y fuerte en L4–L5 (T4). Basta
+  /// un error, como en el HRR. El HRR no tiene grado leve tritán: el «leve»
+  /// tritán (solo T1) es regla propia del prototipo.
   static const moderateLevel = 3;
   static const strongLevel = 4;
   static const tritanModerateLevel = 2;
@@ -303,7 +307,10 @@ ColorProfile profileOfRecords(List<PlateRecord> records) {
         : deutanVotes
         ? ColorProfileType.deutan
         : ColorProfileType.redGreenUntyped;
-  } else if (tritanSignal && tritanClean) {
+  } else if (tritanSignal) {
+    // Con algo de ruido rojo-verde (sin llegar a déficit) también se
+    // informa tritán, con confianza baja, y se deriva: es preferible revisar
+    // a pedir solo repetir (regla propia del prototipo).
     type = ColorProfileType.tritan;
   } else {
     type = ColorProfileType.none;
@@ -354,7 +361,9 @@ ColorProfile profileOfRecords(List<PlateRecord> records) {
             ? ColorConfidence.high
             : ColorConfidence.moderate,
       ColorProfileType.tritan =>
-        ieeT >= ColorProfileRules.tritanHighIndex
+        !tritanClean
+            ? ColorConfidence.low
+            : ieeT >= ColorProfileRules.tritanHighIndex
             ? ColorConfidence.high
             : ColorConfidence.moderate,
       ColorProfileType.redGreenUntyped ||
@@ -374,8 +383,8 @@ ColorProfile profileOfRecords(List<PlateRecord> records) {
     outcome = ColorOutcome.redGreenSuspect;
   } else if (type == ColorProfileType.tritan) {
     outcome = ColorOutcome.tritanSuspect;
-  } else if (screeningDisagrees || tritanSignal) {
-    // Cribado alterado con escalera normal, o tritán con RG no limpio.
+  } else if (screeningDisagrees) {
+    // Cribado alterado con escalera normal.
     outcome = ColorOutcome.repeat;
   } else {
     outcome = ColorOutcome.normal;
@@ -426,12 +435,11 @@ ColorProfile profileOfRecords(List<PlateRecord> records) {
           'nivel acertando los dos más tenues.',
     if (falseTaps > ColorProfileRules.maxFalseTaps)
       'Tocaste $falseTaps cuadrantes sin figura.',
-    if (reliable && !rgDeficit && type == ColorProfileType.none) ...[
-      if (screeningDisagrees)
-        'El cribado con números y la escalera no coinciden: conviene repetir.',
-      if (tritanSignal)
-        'Fallos tritán con algunos fallos rojo-verde: conviene repetir.',
-    ],
+    if (type == ColorProfileType.tritan && !tritanClean)
+      'Hay también algunos fallos rojo-verde (sin llegar al corte): el tipo '
+          'tritán es poco seguro, pero conviene revisarlo.',
+    if (reliable && type == ColorProfileType.none && screeningDisagrees)
+      'El cribado con números y la escalera no coinciden: conviene repetir.',
   ];
 
   return ColorProfile(
@@ -494,6 +502,10 @@ String colorProfileSummary(ColorProfile p) {
       'Patrón mixto, rojo-verde y azul-amarillo$detail: varios colores '
           'pueden confundirse.',
   };
-  if (p.reliable) return main;
-  return '$main Hubo respuestas poco confiables: conviene repetir la prueba.';
+  // Sin respuestas confiables no se da tipo ni grado como conclusión.
+  if (!p.reliable) {
+    return 'Hubo respuestas poco confiables: conviene repetir la prueba de '
+        'color antes de sacar conclusiones.';
+  }
+  return main;
 }

@@ -55,7 +55,7 @@ Documentación de fase 2, fuera del repositorio, en `D:\LECTURA\FLUTTER01\docume
 ```bash
 flutter pub get
 flutter analyze          # debe quedar en "No issues found!"
-flutter test             # todas en verde (1.656 en fase 3)
+flutter test             # todas en verde (1.670 en fase 3)
 dart format lib test
 
 # Teléfono de pruebas: Samsung SM A075M, Android 16

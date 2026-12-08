@@ -7,9 +7,9 @@ import '../../../design/design.dart';
 import 'camera_problem.dart';
 import 'hold.dart';
 
-// import 'lux_watcher.dart'; // Luz desactivada (07/12/2026).
+// import 'lux_watcher.dart'; // Luz desactivada: evaluación en aula (decisión 07/12/2026).
 
-/// Antes de cada prueba: distancia y luz correctas con ambos ojos destapados
+/// Antes de cada prueba: distancia correcta (luz desactivada: evaluación en aula) con ambos ojos destapados
 /// y, si [coverEye], la indicación de cuál tapar. Inicia [monitor], pero no lo
 /// detiene.
 class DistanceCheckView extends StatefulWidget {

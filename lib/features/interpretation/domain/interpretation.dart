@@ -20,7 +20,10 @@ enum Reliability {
 
 /// Puntos de desconfianza: rostro perdido +1 por ojo; pausas por distancia +1
 /// desde 1 y +1 más desde 3, por ojo; láminas sin respuesta +1 desde 3 y +1
-/// más desde 6. Alta 0–1, media 2–3, baja 4 o más. Regla propia.
+/// más desde 6. Alta 0–1, media 2–3, baja 4 o más. Regla propia. Solo
+/// cuenta la agudeza: las pausas del contraste aparecen como advertencia,
+/// sin sumar puntos (regla propia, para no penalizar dos veces la misma
+/// postura).
 int reliabilityPoints(SessionResult s) {
   var p = 0;
   for (final a in s.acuity.values) {
@@ -66,7 +69,7 @@ enum RefractionSign {
 }
 
 /// Sensibilidad al contraste de un ojo (fase 3).
-/// [doubtful]: 1,50–1,64, por debajo de lo esperado en jóvenes (Elliott 1990;
+/// [doubtful]: 1,50–1,64, por debajo de lo esperado en jóvenes (Elliott, Sanderson y Conkey 1990;
 /// Mäntyjärvi 2001), con nota pero sin derivar.
 /// [reduced]: menor que 1,50, se deriva (Leat, Legge y Bullimore 1999).
 /// [noScore]: no superó la práctica o no aprobó ni 0,00; se pide repetir
@@ -251,8 +254,8 @@ Interpretation interpret(SessionResult s) {
           '${e.label}, contraste: la prueba se pausó por la distancia '
               '(${s.contrast[e]!.distancePauses}).',
         if (s.contrast[e] case final c? when c.logCsCenti == null)
-          '${e.label}: la prueba de contraste no se completó (falló la '
-              'práctica con la C negra). Conviene repetirla con calma.',
+          '${e.label}: la prueba de contraste no se completó. Conviene '
+              'repetirla con calma.',
       ],
       if (reliability == Reliability.low)
         'Confiabilidad baja: hubo varias interrupciones o respuestas sin '

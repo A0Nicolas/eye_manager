@@ -176,19 +176,20 @@ String contrastValue(EyeFindings f) =>
 String contrastHeadline(EyeFindings f) => switch (f.contrast) {
   ContrastStatus.notMeasured => 'Contraste no medido',
   ContrastStatus.normal => 'Contraste normal',
-  ContrastStatus.doubtful => 'Contraste algo bajo para tu edad',
+  ContrastStatus.doubtful => 'Contraste algo bajo',
   ContrastStatus.reduced => 'Contraste reducido',
   ContrastStatus.noScore => 'Contraste sin completar',
 };
 
 /// Referencia que acompaña al valor de contraste.
 const contrastReference =
-    'Lo esperado en jóvenes es 1,65 o más; se deriva por debajo de 1,50 '
-    '(Pelli-Robson; Elliott 1990; Leat 1999).';
+    'Lo habitual en jóvenes es 1,80 o más (Elliott, Sanderson y Conkey '
+    '1990); entre 1,50 y 1,64 se añade una nota; se deriva por debajo de '
+    '1,50 (Leat 1999).';
 
 String contrastDoubtfulNote(EyeFindings f) =>
     '${f.eye.label}: contraste ${logCs(f.logCsCenti)}, por debajo de lo '
-    'habitual en jóvenes (1,65 o más) pero sobre el corte de derivación '
+    'habitual en jóvenes (1,80 o más) pero sobre el corte de derivación '
     '(1,50). Si notas que ves "lavado" o con poco contraste, coméntalo con '
     'un optómetra.';
 

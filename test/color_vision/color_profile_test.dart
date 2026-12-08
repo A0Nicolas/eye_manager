@@ -274,13 +274,15 @@ void main() {
           outcome: normal,
         ),
         (
-          name: 'tritán con IEE protán 17 (sin déficit RG): repetir',
+          name:
+              'tritán con IEE protán 17 (sin déficit RG): tritán poco '
+              'seguro, deriva (revisor clínico)',
           records: _session(t: [1, 1, 2], p: [1, 1, 3]),
-          type: none,
-          grade: null,
-          confidence: high,
+          type: ColorProfileType.tritan,
+          grade: ColorSeverity.moderate,
+          confidence: low,
           reliable: true,
-          outcome: repeat,
+          outcome: ColorOutcome.tritanSuspect,
         ),
         (
           name: 'rojo-verde y tritán a la vez: mixto',

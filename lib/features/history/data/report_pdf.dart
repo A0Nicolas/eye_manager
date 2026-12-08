@@ -299,7 +299,7 @@ String _sources(SessionResult s) => [
   'Agudeza: C de Landolt, puntuación letra a letra; derivación peor que '
       'LogMAR 0,3 (RACGP).',
   if (s.contrast.isNotEmpty)
-    'Contraste: Pelli, Robson y Wilkins 1988; Elliott 1990; Mäntyjärvi y '
+    'Contraste: Pelli, Robson y Wilkins 1988; Elliott, Sanderson y Conkey 1990; Mäntyjärvi y '
         'Laitinen 2001; Leat, Legge y Bullimore 1999; bit-stealing de Tyler '
         '1997.',
   if (s.color?.records.isNotEmpty ?? false)
