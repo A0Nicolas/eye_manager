@@ -2,6 +2,7 @@
 library;
 
 import '../../../core/models.dart';
+import '../../contrast/domain/contrast.dart' show ContrastProtocol;
 
 /// [borderline]: LogMAR 0,2 a 0,3, sin hallazgos pero con nota.
 /// [reduced]: peor que 0,3, se deriva.
@@ -64,6 +65,24 @@ enum RefractionSign {
   final String label;
 }
 
+/// Sensibilidad al contraste de un ojo (fase 3).
+/// [doubtful]: 1,50–1,64, por debajo de lo esperado en jóvenes (Elliott 1990;
+/// Mäntyjärvi 2001), con nota pero sin derivar.
+/// [reduced]: menor que 1,50, se deriva (Leat, Legge y Bullimore 1999).
+/// [noScore]: no superó la práctica o no aprobó ni 0,00; se pide repetir
+/// (puede ser un malentendido de la consigna; la agudeza ya cubre la
+/// visión muy baja).
+enum ContrastStatus { notMeasured, normal, doubtful, reduced, noScore }
+
+ContrastStatus contrastStatusOf(ContrastResult? c) {
+  if (c == null) return ContrastStatus.notMeasured;
+  final v = c.logCsCenti;
+  if (v == null) return ContrastStatus.noScore;
+  if (v < ContrastProtocol.referBelowCenti) return ContrastStatus.reduced;
+  if (v < ContrastProtocol.doubtfulBelowCenti) return ContrastStatus.doubtful;
+  return ContrastStatus.normal;
+}
+
 /// Lo que se encontró en un ojo.
 class EyeFindings {
   const EyeFindings({
@@ -71,9 +90,17 @@ class EyeFindings {
     required this.acuity,
     this.signs = const {},
     this.logMarCenti,
+    this.contrast = ContrastStatus.notMeasured,
+    this.logCsCenti,
+    this.contrastAtCeiling = false,
   });
   final Eye eye;
   final AcuityStatus acuity;
+
+  /// Sensibilidad al contraste (sesiones v6).
+  final ContrastStatus contrast;
+  final int? logCsCenti;
+  final bool contrastAtCeiling;
 
   /// Agudeza medida en centésimas; null = peor que 1,0 o no medida.
   final int? logMarCenti;
@@ -81,8 +108,13 @@ class EyeFindings {
   /// Señales orientativas del dial y la duocromática de este ojo.
   final Set<RefractionSign> signs;
 
-  /// Solo la agudeza reducida deriva (RACGP: peor que 6/12).
-  bool get needsReferral => acuity == AcuityStatus.reduced;
+  /// Deriva la agudeza reducida (RACGP: peor que 6/12) o el contraste
+  /// menor que 1,50 (Leat 1999).
+  bool get needsReferral =>
+      acuity == AcuityStatus.reduced || contrast == ContrastStatus.reduced;
+
+  bool get acuityReferral => acuity == AcuityStatus.reduced;
+  bool get contrastReferral => contrast == ContrastStatus.reduced;
 
   /// Entre 0,2 y 0,3: sin hallazgos, pero el reporte añade una nota.
   bool get borderlineNote => acuity == AcuityStatus.borderline;
@@ -189,6 +221,7 @@ Interpretation interpret(SessionResult s) {
       color?.outcome == ColorOutcome.tritanSuspect;
   final repeat =
       invalid.isNotEmpty ||
+      eyes.values.any((e) => e.contrast == ContrastStatus.noScore) ||
       reliability == Reliability.low ||
       color?.outcome == ColorOutcome.repeat;
 
@@ -211,38 +244,76 @@ Interpretation interpret(SessionResult s) {
         if ((s.acuity[e]?.distancePauses ?? 0) > 0)
           '${e.label}: la prueba se pausó por la distancia '
               '(${s.acuity[e]!.distancePauses}).',
+        if (s.contrast[e]?.faceLost ?? false)
+          '${e.label}, contraste: durante parte de la prueba no se pudo '
+              'comprobar la distancia.',
+        if ((s.contrast[e]?.distancePauses ?? 0) > 0)
+          '${e.label}, contraste: la prueba se pausó por la distancia '
+              '(${s.contrast[e]!.distancePauses}).',
+        if (s.contrast[e] case final c? when c.logCsCenti == null)
+          '${e.label}: la prueba de contraste no se completó (falló la '
+              'práctica con la C negra). Conviene repetirla con calma.',
       ],
       if (reliability == Reliability.low)
         'Confiabilidad baja: hubo varias interrupciones o respuestas sin '
             'tiempo. Conviene repetir con calma.',
     ],
-    limitations: [
-      'La prueba se hace a 40 cm: una miopía leve puede no detectarse.',
-      'La resolución de la pantalla limita la medida entre LogMAR 0,0 y 0,2.',
-      'La diferencia entre ojos de 0,2 LogMAR como motivo de derivación es '
-          'una regla de este prototipo.',
+    limitations: _limitations(s),
+  );
+}
+
+/// Limitaciones según lo que se midió: las sesiones antiguas (dial,
+/// duocromática, prueba de anillos) conservan sus textos.
+List<String> _limitations(SessionResult s) {
+  final oldRefraction = s.refraction.isNotEmpty;
+  final hasContrast = s.contrast.isNotEmpty;
+  final oldColor = (s.color?.cct) != null;
+  final ladder = s.color?.records.isNotEmpty ?? false;
+  final measuredLight = s.calibration?.lux != null;
+  return [
+    'La prueba se hace a 40 cm: una miopía leve puede no detectarse.',
+    'La resolución de la pantalla limita la medida entre LogMAR 0,0 y 0,2.',
+    'La diferencia entre ojos de 0,2 LogMAR como motivo de derivación es '
+        'una regla de este prototipo.',
+    if (ladder)
+      'Las láminas de color siguen el formato de escalera de saturación '
+          'del HRR (Bailey 2004; Cole 2006), pero son digitales y propias: '
+          'sus cortes de tipo y grado son reglas del prototipo, sin validar '
+          'frente a un anomaloscopio.'
+    else
       'Las láminas de color son propias y sus umbrales no están validados.',
+    if (oldColor)
       'La prueba de anillos de color imita el Cambridge Colour Test, pero no '
           'está validada en teléfonos: sus límites vienen de monitores '
           'calibrados y el grado es orientativo.',
-      'Con un ojo tapado, la cámara mide peor la distancia: la prueba solo se '
-          'pausa si te alejas más de un 15 % durante 3 segundos.',
-      'En la prueba de color, la distancia y la luz solo se comprueban al '
-          'empezar.',
-      'El brillo se solicita al máximo, pero no se mide.',
-      'El suavizado de la pantalla puede favorecer las líneas horizontales y '
-          'verticales del dial.',
+    if (hasContrast)
+      'La prueba de contraste imita el Pelli-Robson con una C de Landolt en '
+          'una pantalla sin calibrar con fotómetro: el valor es orientativo '
+          '(las versiones digitales difieren del papel hasta ±0,3).',
+    'Con un ojo tapado, la cámara mide peor la distancia: la prueba solo se '
+        'pausa si te alejas más de un 15 % durante 3 segundos.',
+    measuredLight
+        ? 'En la prueba de color, la distancia y la luz solo se comprueban '
+              'al empezar.'
+        : 'En la prueba de color, la distancia solo se comprueba al empezar.',
+    if (!measuredLight)
+      'La luz del lugar no se mide: la evaluación se hace en un aula con '
+          'iluminación controlada por el evaluador.',
+    'El brillo se solicita al máximo, pero no se mide.',
+    if (oldRefraction) ...[
+      'El suavizado de la pantalla puede favorecer las líneas horizontales '
+          'y verticales del dial.',
       'El dial y la duocromática no están validados en pantalla: son datos '
           'orientativos y no cambian la recomendación. Sin lentes de niebla '
           'y a 40 cm, el dial solo puede señalar un astigmatismo moderado o '
           'alto, sin medir el eje, y el balance de enfoque de cerca (rojo y '
           'verde) es experimental.',
-      'El cuestionario de síntomas (CVS-Q) se validó en trabajadores que '
-          'usan computadora; aquí se aplica a estudiantes y a cualquier '
-          'pantalla, con una traducción propia de los ítems. No cambia la '
-          'recomendación.',
     ],
-  );
+    'El cuestionario de síntomas (CVS-Q) se validó en trabajadores que '
+        'usan computadora; aquí se aplica a estudiantes y a cualquier '
+        'pantalla, con una traducción propia de los ítems. No cambia la '
+        'recomendación.',
+  ];
 }
 
 EyeFindings _interpretEye(SessionResult s, Eye eye) {
@@ -264,6 +335,9 @@ EyeFindings _interpretEye(SessionResult s, Eye eye) {
     },
     signs: signs,
     logMarCenti: a?.logMarCenti,
+    contrast: contrastStatusOf(s.contrast[eye]),
+    logCsCenti: s.contrast[eye]?.logCsCenti,
+    contrastAtCeiling: s.contrast[eye]?.atCeiling ?? false,
   );
 }
 

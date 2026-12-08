@@ -259,6 +259,7 @@ void main() {
   });
 
   test('limitaciones', () {
+    // La sesión de prueba tiene refracción antigua, contraste y luz medida.
     expect(interpret(session()).limitations, hasLength(11));
     // Una señal orientativa no añade ni quita limitaciones.
     expect(interpret(session(dial: 2)).limitations, hasLength(11));
@@ -268,12 +269,60 @@ void main() {
     expect(text, contains('puede favorecer las líneas horizontales'));
     expect(text, contains('traducción propia de los ítems'));
     expect(text, contains('no cambian la recomendación'));
+    expect(text, contains('Pelli-Robson'));
     final noDemo = interpret(
       session(dial: 2, calibration: const CalibrationResult()),
     );
-    expect(noDemo.limitations, hasLength(11));
+    // Sin luz medida: texto de la luz no medida en lugar del de la luz.
+    expect(noDemo.limitations, hasLength(12));
+    expect(
+      noDemo.limitations.join(' '),
+      contains('La luz del lugar no se mide'),
+    );
     expect(noDemo.showsClassification, isFalse);
   });
+
+  test('limitaciones de una sesión de la fase 3: sin dial ni anillos', () {
+    final s = session(
+      calibration: const CalibrationResult(distanceCm: 40, brightness: 1),
+    );
+    s.refraction.clear();
+    final text = interpret(s).limitations.join(' ');
+    expect(text, isNot(contains('dial')));
+    expect(text, isNot(contains('anillos')));
+    expect(text, contains('La luz del lugar no se mide'));
+    expect(text, contains('la distancia solo se comprueba al empezar'));
+  });
+
+  for (final (cs, status, refer) in [
+    (null, ContrastStatus.noScore, false),
+    (0, ContrastStatus.reduced, true),
+    (135, ContrastStatus.reduced, true),
+    (150, ContrastStatus.doubtful, false),
+    (164, ContrastStatus.doubtful, false),
+    (165, ContrastStatus.normal, false),
+    (195, ContrastStatus.normal, false),
+  ]) {
+    test('contraste $cs → $status', () {
+      final s = session();
+      s.contrast[Eye.left] = ContrastResult(
+        eye: Eye.left,
+        logCsCenti: cs,
+        ceilingLogCsCenti: 195,
+      );
+      final i = interpret(s);
+      expect(i.eyes[Eye.left]!.contrast, status);
+      expect(i.eyes[Eye.left]!.needsReferral, refer);
+      expect(
+        i.recommendation,
+        refer
+            ? Recommendation.refer
+            : status == ContrastStatus.noScore
+            ? Recommendation.repeat
+            : Recommendation.noFindings,
+      );
+    });
+  }
 
   test('0,2–0,3 en ambos ojos: sin hallazgos con nota (RACGP)', () {
     for (final t in [12, 20, 30]) {

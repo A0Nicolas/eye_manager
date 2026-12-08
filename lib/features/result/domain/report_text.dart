@@ -139,8 +139,14 @@ String recommendationLabel(Interpretation i) => !i.valid
 
 /// Motivos de la recomendación, uno por línea.
 List<String> recommendationReasons(Interpretation i) => [
-  for (final e in i.eyes.values)
-    if (e.needsReferral) _reducedReason(e),
+  for (final e in i.eyes.values) ...[
+    if (e.acuityReferral) _reducedReason(e),
+    if (e.contrastReferral)
+      '${e.eye.label}: sensibilidad al contraste ${logCs(e.logCsCenti)}, '
+          'menor que 1,50',
+    if (e.contrast == ContrastStatus.noScore)
+      '${e.eye.label}: la prueba de contraste no se completó',
+  ],
   if (i.interocularReferral)
     'Diferencia entre ojos de ${logMar(i.interocularCenti)} LogMAR '
         '(2 líneas o más)',
@@ -154,7 +160,37 @@ List<String> recommendationReasons(Interpretation i) => [
 List<String> recommendationNotes(Interpretation i) => [
   for (final e in i.eyes.values)
     if (e.borderlineNote) borderlineNote(e),
+  for (final e in i.eyes.values)
+    if (e.contrast == ContrastStatus.doubtful) contrastDoubtfulNote(e),
 ];
+
+/// logCS con coma decimal; null = sin puntaje.
+String logCs(int? centi) => centi == null
+    ? 'sin puntaje'
+    : (centi / 100).toStringAsFixed(2).replaceAll('.', ',');
+
+/// Valor del contraste para mostrar: "≥ 1,95" si llegó al techo.
+String contrastValue(EyeFindings f) =>
+    '${f.contrastAtCeiling ? '≥ ' : ''}${logCs(f.logCsCenti)}';
+
+String contrastHeadline(EyeFindings f) => switch (f.contrast) {
+  ContrastStatus.notMeasured => 'Contraste no medido',
+  ContrastStatus.normal => 'Contraste normal',
+  ContrastStatus.doubtful => 'Contraste algo bajo para tu edad',
+  ContrastStatus.reduced => 'Contraste reducido',
+  ContrastStatus.noScore => 'Contraste sin completar',
+};
+
+/// Referencia que acompaña al valor de contraste.
+const contrastReference =
+    'Lo esperado en jóvenes es 1,65 o más; se deriva por debajo de 1,50 '
+    '(Pelli-Robson; Elliott 1990; Leat 1999).';
+
+String contrastDoubtfulNote(EyeFindings f) =>
+    '${f.eye.label}: contraste ${logCs(f.logCsCenti)}, por debajo de lo '
+    'habitual en jóvenes (1,65 o más) pero sobre el corte de derivación '
+    '(1,50). Si notas que ves "lavado" o con poco contraste, coméntalo con '
+    'un optómetra.';
 
 /// Síntomas al usar pantallas (CVS-Q). Evita "síndrome": no es un diagnóstico.
 String cvsqHeadline(QuestionnaireResult q) => q.positive
