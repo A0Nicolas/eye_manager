@@ -227,7 +227,7 @@ void main() {
     final r = screen<ContrastScreen>(tester);
     expect(r.eye, Eye.right);
     expect(r.checkFirst, isTrue);
-    await tester.tap(find.text('Empezar'));
+    await tester.tap(find.text('Empezar la práctica'));
     await settle(tester);
     expect(find.byType(DistanceCheckView), findsOneWidget);
   });

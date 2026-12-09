@@ -12,7 +12,16 @@ import '../domain/acuity_engine.dart';
 import 'distance_guard.dart';
 import 'landolt_c.dart';
 
-enum _Stage { intro, distance, practice, reexplain, test, paused, done }
+enum _Stage {
+  intro,
+  distance,
+  practice,
+  feedback,
+  reexplain,
+  test,
+  paused,
+  done,
+}
 
 /// Agudeza de un ojo con el motor letra a letra. No arranca ni detiene
 /// [monitor]: debe estar midiendo.
@@ -67,6 +76,10 @@ class _AcuityScreenState extends State<AcuityScreen> {
 
   /// Intervalo en blanco con la entrada bloqueada: evita el toque doble.
   Timer? _gap;
+
+  /// Corrección de la última práctica: acierto y abertura mostrada.
+  var _practiceCorrect = false;
+  var _practiceShown = LandoltOrientation.right;
 
   late final _guard = DistanceGuard(
     monitor: widget.monitor,
@@ -159,6 +172,8 @@ class _AcuityScreenState extends State<AcuityScreen> {
   /// null = "No la distingo".
   void _answer(LandoltOrientation? answer) {
     if (!_showing || _gap != null || !_guard.acceptsAnswers) return;
+    final shown = _engine.current;
+    final wasPractice = shown.kind == AcuityTrialKind.practice;
     _engine.answer(
       answer,
       rtMs: _rt.elapsedMilliseconds,
@@ -192,10 +207,31 @@ class _AcuityScreenState extends State<AcuityScreen> {
       setState(() => _stage = _Stage.reexplain);
       return;
     }
+    if (wasPractice) {
+      // Solo la práctica se corrige: la prueba nunca dice si acertó.
+      _guard.active = false;
+      _total.stop();
+      setState(() {
+        _practiceCorrect = answer == shown.orientation;
+        _practiceShown = shown.orientation;
+        _stage = _Stage.feedback;
+      });
+      return;
+    }
     setState(() {
       _stage = _showStage;
       _present();
     });
+  }
+
+  void _afterFeedback() {
+    if (_stage != _Stage.feedback) return;
+    setState(() {
+      _stage = _showStage;
+      _present();
+    });
+    _total.start();
+    _guard.active = true;
   }
 
   void _retryPractice() {
@@ -216,19 +252,52 @@ class _AcuityScreenState extends State<AcuityScreen> {
       step: FlowStep.acuity,
       illustration: const LandoltIllustration(),
       badge: EyeBadge(eye: widget.eye),
-      points: const [
-        'Verás un anillo con una abertura.',
-        'Toca la flecha que indica hacia dónde está abierto.',
-        'Los anillos serán cada vez más pequeños. Si no lo distingues, toca '
-            '«No la distingo»: es normal que los últimos sean difíciles.',
-        'Primero haremos 2 de práctica, que no cuentan.',
+      points: [
+        'Tápate el ojo ${widget.eye.coveredAdjective} con la palma de la '
+            'mano, sin apretarlo. Mantén el teléfono a 40 cm, como en la '
+            'calibración.',
+        'En el centro de la pantalla verás un anillo con una abertura (un '
+            'corte en el borde).',
+        'Abajo hay flechas. Toca la flecha que apunta hacia la abertura.',
+        'Los anillos serán cada vez más pequeños. Si no estás seguro, elige '
+            'la flecha que te parezca. Toca «No la distingo» solo si no ves '
+            'el corte: es normal que los últimos sean difíciles.',
+        'Primero harás 2 anillos de práctica. En la práctica te diremos si '
+            'acertaste; en la prueba ya no.',
       ],
-      primaryLabel: 'Empezar',
+      example: DirectionAnswerExample(
+        orientation: LandoltOrientation.right,
+        dpi: widget.dpi,
+      ),
+      exampleTitle: 'Así se responde',
+      primaryLabel: 'Empezar la práctica',
       onPrimary: () => setState(() => _stage = _Stage.distance),
       onExit: widget.onExit,
     ),
     _Stage.distance => widget.distanceCheck(_resume),
     _Stage.practice || _Stage.test => _testView(),
+    _Stage.feedback => PracticeFeedback(
+      step: FlowStep.acuity,
+      correct: _practiceCorrect,
+      message: _practiceCorrect
+          ? 'Acertaste: la abertura estaba hacia ${_practiceShown.label}.'
+          : 'La abertura estaba hacia ${_practiceShown.label}. Busca el '
+                'corte del anillo y toca la flecha que apunta hacia él.',
+      visual: DirectionAnswerExample(
+        orientation: _practiceShown,
+        dpi: widget.dpi,
+      ),
+      nextInfo: _showStage == _Stage.test
+          ? 'Terminó la práctica. Ahora empieza la prueba: los anillos se '
+                'harán más pequeños y ya no te diremos si aciertas. Mantén '
+                'tapado el ojo ${widget.eye.coveredAdjective}.'
+          : 'Ahora un anillo más de práctica.',
+      continueLabel: _showStage == _Stage.test
+          ? 'Empezar la prueba'
+          : 'Siguiente práctica',
+      onContinue: _afterFeedback,
+      onExit: widget.onExit,
+    ),
     _Stage.reexplain => InstructionView(
       title: 'Vamos otra vez',
       step: FlowStep.acuity,
@@ -257,11 +326,11 @@ class _AcuityScreenState extends State<AcuityScreen> {
   String get _progress {
     final c = _engine.current;
     if (c.kind == AcuityTrialKind.practice) {
-      return 'Práctica. ¿Hacia dónde está la abertura?';
+      return 'Práctica · ${widget.eye.label}';
     }
     // Los controles se cuentan como uno más: no deben distinguirse.
     final n = _engine.trials.where((t) => !t.practice).length + 1;
-    return '${widget.eye.label} · Optotipo $n'
+    return '${widget.eye.label} · Anillo $n'
         '${n <= typicalScoredTrials ? ' de ~$typicalScoredTrials' : ''}';
   }
 
@@ -273,18 +342,14 @@ class _AcuityScreenState extends State<AcuityScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _progress,
-                  style: AppText.label.copyWith(color: AppColors.testInk),
-                ),
-              ],
+            child: TestPrompt(
+              question: '¿Hacia dónde está la abertura?',
+              detail: _progress,
             ),
           ),
           IconButton(
             tooltip: 'Pausa',
+            iconSize: 30,
             color: AppColors.testInk,
             icon: const Icon(Icons.pause_rounded),
             onPressed: _pauseByUser,

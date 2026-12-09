@@ -113,11 +113,11 @@ Future<void> _mark(WidgetTester tester, Set<int> quadrants) async {
 
 Future<void> _toPlates(WidgetTester tester) async {
   expect(find.text('Visión del color: números'), findsOneWidget);
-  await _press(tester, 'Ver la demostración');
+  await _press(tester, 'Hacer la práctica');
   await _show(tester);
   expect(_spec(tester).kind, PlateKind.demo);
   await _type(tester, _spec(tester).number);
-  await _press(tester, 'Comenzar las láminas');
+  await _press(tester, 'Empezar las láminas');
 }
 
 Future<void> _answerScreening(
@@ -138,8 +138,8 @@ Future<void> _toLadder(WidgetTester tester) async {
   await _show(tester);
   expect(_spec(tester).kind, PlateKind.ladderDemo);
   await _mark(tester, _spec(tester).occupied);
-  expect(find.text('Práctica terminada'), findsOneWidget);
-  await _press(tester, 'Comenzar las figuras');
+  expect(find.text('¡Muy bien!'), findsOneWidget);
+  await _press(tester, 'Empezar las figuras');
 }
 
 Future<void> _answerLadder(
@@ -327,7 +327,7 @@ void main() {
     expect(_plate, findsNothing);
     await _type(tester, null);
     await _answerScreening(tester, (s) => s.number, count: _screening - 1);
-    await _press(tester, 'Hacer la práctica');
+    await _toLadder(tester);
     await waitAccepting();
     await tester.pump(const Duration(milliseconds: 4980));
     expect(_plate, findsOneWidget);
@@ -336,7 +336,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 3980));
     expect(_accepting(tester), isTrue);
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.text('Práctica terminada'), findsOneWidget);
+    expect(_accepting(tester), isFalse);
   });
 
   testWidgets('el anillo sigue al reloj', (tester) async {
@@ -350,7 +350,7 @@ void main() {
     expect(ring().remaining, closeTo(0.5, 0.03));
     await _type(tester, null);
     await _answerScreening(tester, (s) => s.number, count: _screening - 1);
-    await _press(tester, 'Hacer la práctica');
+    await _toLadder(tester);
     await _show(tester);
     expect(ring().seconds, 5);
     await tester.pump(const Duration(milliseconds: 2500));
@@ -371,22 +371,28 @@ void main() {
     expect(_plate, findsNothing);
     expect(_accepting(tester), isFalse);
     await tester.pump(_frame);
-    expect(find.text('Figuras 2 de $_ladder'), findsOneWidget);
+    expect(find.text('Lámina 2 de $_ladder'), findsOneWidget);
   });
 
   testWidgets('las prácticas se pueden repetir y no puntúan', (tester) async {
     await _open(tester);
-    await _press(tester, 'Ver la demostración');
+    await _press(tester, 'Hacer la práctica');
     await _show(tester);
     final first = _spec(tester);
     await _type(tester, null);
-    await _press(tester, 'Repetir la demostración');
+    expect(find.text('Fíjate en esto'), findsOneWidget);
+    expect(find.textContaining('${first.number}'), findsWidgets);
+    await _press(tester, 'Repetir la práctica');
     await _show(tester);
     expect(_spec(tester).kind, PlateKind.demo);
     expect(_spec(tester).number, isNot(first.number));
+    // La práctica no tiene límite de tiempo.
     await tester.pump(ColorProtocol.timeLimit + ColorProtocol.answerGrace);
-    expect(find.text('Demostración terminada'), findsOneWidget);
-    await _press(tester, 'Comenzar las láminas');
+    expect(_accepting(tester), isTrue);
+    expect(find.byType(CountdownRing), findsNothing);
+    await _type(tester, _spec(tester).number);
+    expect(find.text('¡Muy bien!'), findsOneWidget);
+    await _press(tester, 'Empezar las láminas');
     await _answerScreening(tester, (s) => s.number);
     await _press(tester, 'Hacer la práctica');
     await _show(tester);
@@ -397,7 +403,7 @@ void main() {
     expect(_spec(tester).kind, PlateKind.ladderDemo);
     expect(_spec(tester).seed, isNot(practice.seed));
     await _mark(tester, _spec(tester).occupied);
-    await _press(tester, 'Comenzar las figuras');
+    await _press(tester, 'Empezar las figuras');
     await _answerLadder(tester, (s) => s.occupied);
     expect((_results.single.correct, _results.single.total), (31, 31));
     expect(_results.single.timeouts, 0);
@@ -468,12 +474,12 @@ void main() {
       seen = _spec(tester);
     }
     final index = int.parse(
-      RegExp(r'Figuras (\d+)')
+      RegExp(r'Lámina (\d+)')
           .firstMatch(
             tester
                 .widgetList<Text>(find.byType(Text))
                 .map((t) => t.data ?? '')
-                .firstWhere((t) => t.startsWith('Figuras')),
+                .firstWhere((t) => t.startsWith('Lámina')),
           )!
           .group(1)!,
     );
@@ -487,7 +493,7 @@ void main() {
     await tester.pump();
     expect(find.text('Prueba en pausa'), findsOneWidget);
     await _press(tester, 'Continuar');
-    expect(find.text('Figuras $index de $_ladder'), findsOneWidget);
+    expect(find.text('Lámina $index de $_ladder'), findsOneWidget);
     await _show(tester);
     final now = _spec(tester);
     expect(now.kind, seen.kind);
@@ -549,11 +555,11 @@ void main() {
         final sizes = <Size>[];
         await _open(tester, size: size, scale: scale);
         expect(tester.takeException(), isNull);
-        await _press(tester, 'Ver la demostración');
+        await _press(tester, 'Hacer la práctica');
         await _show(tester);
         sizes.add(tester.getSize(_plate));
         await _type(tester, null);
-        await _press(tester, 'Comenzar las láminas');
+        await _press(tester, 'Empezar las láminas');
         for (var i = 0; i < _screening; i++) {
           await _show(tester);
           if (i == 0) {
@@ -578,7 +584,7 @@ void main() {
         await _press(tester, 'Hacer la práctica');
         await _show(tester);
         await _mark(tester, {0, 3});
-        await _press(tester, 'Comenzar las figuras');
+        await _press(tester, 'Empezar las figuras');
         for (var i = 0; i < _ladder; i++) {
           await _show(tester);
           if (i == 0) {

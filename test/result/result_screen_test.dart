@@ -100,17 +100,15 @@ void main() {
       '20/20',
       'Todas las líneas iguales',
       'Igual en ambos',
-      'miopía leve puede no detectarse',
-      'resolución de la pantalla',
-      'no están validados',
+      // Limitaciones en lenguaje simple; las técnicas van en el PDF.
+      'miopía leve puede pasar sin notarse',
+      'no es un equipo clínico',
+      'segunda página con el detalle técnico',
       'No es un diagnóstico ni reemplaza al optómetra u oftalmólogo',
       '40,0 cm',
       '300,0 lx',
       '100,0 %',
       'Brillo solicitado',
-      'la distancia y la luz solo se comprueban al empezar',
-      'pero no se mide',
-      'puede favorecer las líneas horizontales y verticales',
     ]) {
       has(t);
     }
@@ -255,16 +253,14 @@ void main() {
     (ColorType.deutan, 'sospecha de tipo deután'),
     (null, 'tipo no determinado'),
   ]) {
-    testWidgets('demo: clasificación solo como ejemplo, $type', (tester) async {
+    testWidgets('demo: sin clasificación ni textos de desarrollo, $type', (
+      tester,
+    ) async {
       await pump(tester, signs(demo, type));
       expect(find.text('Medición informativa, no válida'), findsNWidgets(3));
-      for (final t in [
-        'Ejemplo del clasificador: agudeza reducida.',
-        'Ejemplo del clasificador: agudeza normal.',
-        'Ejemplo del clasificador: sospecha de dificultad rojo-verde; $label.',
-      ]) {
-        expect(find.text(t), findsOneWidget);
-      }
+      // Sin textos de desarrollo: una sesión no válida no se clasifica.
+      expect(find.textContaining('Ejemplo del clasificador'), findsNothing);
+      expect(find.textContaining(label), findsNothing);
       expect(find.textContaining(classified), findsNothing);
     });
   }
@@ -397,7 +393,7 @@ void main() {
             findsOneWidget,
           );
           // La tarjeta de perfil, si la hay, también cabe al desplazarse.
-          final bars = find.textContaining('Índice de error por eje');
+          final bars = find.text('Figuras de color vistas');
           if (key.startsWith('perfil')) {
             await tester.scrollUntilVisible(
               bars,
@@ -406,7 +402,6 @@ void main() {
             );
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
-            expect(find.textContaining('· '), findsWidgets);
           }
           await tester.tap(find.byType(PrimaryButton));
           await tester.pumpAndSettle();

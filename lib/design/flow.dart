@@ -124,12 +124,16 @@ class FlowScaffold extends StatelessWidget {
     required this.body,
     this.footer,
     this.onExit,
+    this.onBack,
   });
   final String title;
   final FlowStep step;
   final Widget body;
   final Widget? footer;
   final VoidCallback? onExit;
+
+  /// Si no es null, muestra una flecha «Atrás» arriba a la izquierda.
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => _ExitScope(
@@ -141,9 +145,20 @@ class FlowScaffold extends StatelessWidget {
             SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+                padding: EdgeInsets.fromLTRB(onBack == null ? 20 : 4, 12, 8, 8),
                 child: Row(
                   children: [
+                    if (onBack != null)
+                      IconButton(
+                        onPressed: onBack,
+                        tooltip: 'Pregunta anterior',
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        color: AppColors.ink,
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.touch,
+                          minHeight: AppSpacing.touch,
+                        ),
+                      ),
                     Expanded(
                       child: FlowProgress(
                         current: step.number,
@@ -306,6 +321,8 @@ class InstructionView extends StatelessWidget {
     this.noticeKind = StatusKind.info,
     this.badge,
     this.primaryIcon,
+    this.example,
+    this.exampleTitle = 'Ejemplo',
   });
   final String title;
   final FlowStep step;
@@ -320,6 +337,10 @@ class InstructionView extends StatelessWidget {
   /// Contenido entre la ilustración y los puntos, por ejemplo un EyeBadge.
   final Widget? badge;
   final IconData? primaryIcon;
+
+  /// Ejemplo resuelto que se muestra tras los pasos.
+  final Widget? example;
+  final String exampleTitle;
 
   @override
   Widget build(BuildContext context) => FlowScaffold(
@@ -345,8 +366,8 @@ class InstructionView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 28,
-                    height: 28,
+                    width: 32,
+                    height: 32,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
                       color: AppColors.tealSoft,
@@ -369,6 +390,23 @@ class InstructionView extends StatelessWidget {
               ),
             ),
           ),
+        if (example != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(exampleTitle, style: AppText.heading),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                example!,
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (notice != null) ...[
           const SizedBox(height: AppSpacing.xs),
           NoticeBanner(message: notice!, kind: noticeKind),
@@ -376,6 +414,108 @@ class InstructionView extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Pregunta grande y fija en la cabecera de una prueba, con una línea de
+/// contexto debajo (ojo, número de estímulo).
+class TestPrompt extends StatelessWidget {
+  const TestPrompt({super.key, required this.question, this.detail});
+  final String question;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          question,
+          style: const TextStyle(
+            fontSize: 22,
+            height: 1.2,
+            fontWeight: FontWeight.w700,
+            color: AppColors.testInk,
+          ),
+        ),
+        if (detail != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            detail!,
+            style: const TextStyle(
+              fontSize: 16,
+              height: 1.25,
+              color: AppColors.testInk,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Respuesta a una práctica: dice si acertó y cuál era la respuesta. Solo se
+/// usa en prácticas, nunca en estímulos que puntúan.
+class PracticeFeedback extends StatelessWidget {
+  const PracticeFeedback({
+    super.key,
+    required this.step,
+    required this.correct,
+    required this.message,
+    required this.onContinue,
+    required this.continueLabel,
+    this.onExit,
+    this.visual,
+    this.nextInfo,
+  });
+  final FlowStep step;
+  final bool correct;
+  final String message;
+  final VoidCallback onContinue;
+  final String continueLabel;
+  final VoidCallback? onExit;
+
+  /// Imagen de la respuesta correcta (por ejemplo, el anillo y su flecha).
+  final Widget? visual;
+
+  /// Qué viene después (por ejemplo, que la prueba real ya no corrige).
+  final String? nextInfo;
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = correct ? StatusKind.ok : StatusKind.info;
+    return FlowScaffold(
+      title: correct ? '¡Muy bien!' : 'Fíjate en esto',
+      step: step,
+      onExit: onExit,
+      footer: PrimaryButton(
+        label: continueLabel,
+        icon: Icons.arrow_forward_rounded,
+        onPressed: onContinue,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NoticeBanner(
+            kind: kind,
+            icon: correct
+                ? Icons.check_circle_rounded
+                : Icons.lightbulb_rounded,
+            message: message,
+          ),
+          if (visual != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Center(child: visual),
+          ],
+          if (nextInfo != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text(nextInfo!, style: AppText.body),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// Devuelve true solo si el estudiante confirma que quiere salir.

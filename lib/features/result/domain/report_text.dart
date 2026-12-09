@@ -182,10 +182,22 @@ String contrastHeadline(EyeFindings f) => switch (f.contrast) {
 };
 
 /// Referencia que acompaña al valor de contraste.
+/// Referencia para el estudiante, sin citas: las fuentes van en la página
+/// técnica del PDF (Elliott, Sanderson y Conkey 1990; Leat 1999).
 const contrastReference =
-    'Lo habitual en jóvenes es 1,80 o más (Elliott, Sanderson y Conkey '
-    '1990); entre 1,50 y 1,64 se añade una nota; se deriva por debajo de '
-    '1,50 (Leat 1999).';
+    'Lo habitual en jóvenes es 1,80 o más. Por debajo de 1,50 conviene que '
+    'lo revise un profesional.';
+
+/// Limitaciones en lenguaje simple para el estudiante (pantalla de resultado
+/// y página 1 del PDF). Las detalladas, con fuentes, van en la página 2.
+const studentLimitations = [
+  'Es un tamizaje hecho con el teléfono: orienta, pero no reemplaza un '
+      'examen completo de la vista.',
+  'Se hace a 40 cm: no mide bien la visión de lejos, así que una miopía '
+      'leve puede pasar sin notarse.',
+  'La pantalla del teléfono no es un equipo clínico: los valores de '
+      'contraste y de color son aproximados.',
+];
 
 String contrastDoubtfulNote(EyeFindings f) =>
     '${f.eye.label}: contraste ${logCs(f.logCsCenti)}, por debajo de lo '

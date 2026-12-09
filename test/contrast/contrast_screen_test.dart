@@ -104,12 +104,14 @@ Future<void> _answer(WidgetTester tester, {required bool correct}) async {
   await tester.tap(_key(target));
   await tester.pump();
   await tester.pump(ContrastScreen.gap);
+  await _skipFeedback(tester);
 }
 
 Future<void> _tapUnsure(WidgetTester tester) async {
   await tester.tap(_unsure);
   await tester.pump();
   await tester.pump(ContrastScreen.gap);
+  await _skipFeedback(tester);
 }
 
 Future<void> _ready(WidgetTester tester) async {
@@ -120,7 +122,7 @@ Future<void> _ready(WidgetTester tester) async {
 
 /// Instrucciones y distancia: queda en la práctica.
 Future<void> _start(WidgetTester tester) async {
-  await tester.tap(find.text('Empezar'));
+  await tester.tap(find.text('Empezar la práctica'));
   await tester.pump();
   expect(find.byType(LandoltC), findsNothing);
   await _ready(tester);
@@ -177,6 +179,18 @@ Future<(Color, Color)> _paintedColors(WidgetTester tester) async {
   return (ink, bg);
 }
 
+/// Tras una práctica aparece su corrección: se continúa.
+Future<void> _skipFeedback(WidgetTester tester) async {
+  for (final label in ['Siguiente práctica', 'Empezar la prueba']) {
+    if (find.text(label).evaluate().isNotEmpty) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(ContrastScreen.gap);
+      return;
+    }
+  }
+}
+
 void main() {
   for (final size in const [Size(384, 853), Size(320, 568)]) {
     for (final scale in [1.0, 1.5]) {
@@ -219,7 +233,7 @@ void main() {
       ) async {
         final h = await _pump(tester, size: size, scale: scale);
         expect(find.textContaining('se irá aclarando'), findsOneWidget);
-        expect(find.textContaining('Si dudas'), findsOneWidget);
+        expect(find.textContaining('Cuando cueste verlo'), findsOneWidget);
         expect(find.textContaining('tapado el ojo izquierdo'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await _toTest(tester, h);
@@ -285,7 +299,7 @@ void main() {
   ) async {
     final h = await _pump(tester, checkFirst: false, eye: Eye.left);
     expect(find.textContaining('tapado el ojo derecho'), findsOneWidget);
-    await tester.tap(find.text('Empezar'));
+    await tester.tap(find.text('Empezar la práctica'));
     await tester.pump();
     await tester.pump(ContrastScreen.gap);
     expect(h.checks, 0);

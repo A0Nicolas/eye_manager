@@ -12,7 +12,16 @@ import '../../acuity/presentation/distance_guard.dart';
 import '../../acuity/presentation/landolt_c.dart';
 import '../domain/contrast.dart';
 
-enum _Stage { intro, distance, practice, reexplain, test, paused, done }
+enum _Stage {
+  intro,
+  distance,
+  practice,
+  feedback,
+  reexplain,
+  test,
+  paused,
+  done,
+}
 
 /// Sensibilidad al contraste de un ojo: C de 2,85° cada vez más clara. No
 /// arranca ni detiene [monitor]: debe estar midiendo.
@@ -69,6 +78,10 @@ class _ContrastScreenState extends State<ContrastScreen> {
 
   /// Intervalo en blanco con la entrada bloqueada: evita el toque doble.
   Timer? _gap;
+
+  /// Corrección de la última práctica: acierto y abertura mostrada.
+  var _practiceCorrect = false;
+  var _practiceShown = LandoltOrientation.right;
 
   late final _guard = DistanceGuard(
     monitor: widget.monitor,
@@ -166,6 +179,8 @@ class _ContrastScreenState extends State<ContrastScreen> {
   void _answer(LandoltOrientation? answer) {
     if (!_showing || _gap != null || !_guard.acceptsAnswers) return;
     hapticTap();
+    final shown = _test.current;
+    final wasPractice = shown.practice;
     _test.answer(
       answer,
       rtMs: _rt.elapsedMilliseconds,
@@ -192,10 +207,31 @@ class _ContrastScreenState extends State<ContrastScreen> {
       setState(() => _stage = _Stage.reexplain);
       return;
     }
+    if (wasPractice) {
+      // Solo la práctica se corrige: la prueba nunca dice si acertó.
+      _guard.active = false;
+      _total.stop();
+      setState(() {
+        _practiceCorrect = answer == shown.orientation;
+        _practiceShown = shown.orientation;
+        _stage = _Stage.feedback;
+      });
+      return;
+    }
     setState(() {
       _stage = _showStage;
       _present();
     });
+  }
+
+  void _afterFeedback() {
+    if (_stage != _Stage.feedback) return;
+    setState(() {
+      _stage = _showStage;
+      _present();
+    });
+    _total.start();
+    _guard.active = true;
   }
 
   void _retryPractice() {
@@ -217,20 +253,51 @@ class _ContrastScreenState extends State<ContrastScreen> {
       illustration: const LandoltIllustration(),
       badge: EyeBadge(eye: widget.eye),
       points: [
-        'Mantén tapado el ojo ${widget.eye.coveredAdjective}.',
-        'Verás un anillo grande con una abertura. Toca la flecha que indica '
-            'hacia dónde está abierto.',
-        'El anillo se irá aclarando hasta parecerse al fondo. Si dudas, '
-            'elige la flecha que te parezca; toca «No la veo» solo si no ves '
-            'nada.',
-        'Primero haremos 2 de práctica, que no cuentan.',
+        'Mantén tapado el ojo ${widget.eye.coveredAdjective} con la palma, '
+            'sin apretarlo, y el teléfono a 40 cm.',
+        'Verás un anillo grande con una abertura. Esta vez el tamaño no '
+            'cambia: lo que cambia es el color, que se irá aclarando hasta '
+            'parecerse al blanco del fondo.',
+        'Toca la flecha que apunta hacia la abertura. Solo hay 4 '
+            'direcciones: arriba, abajo, izquierda y derecha.',
+        'Cuando cueste verlo, fíjate bien y elige la flecha que te parezca. '
+            'Toca «No la veo» solo si no ves ningún anillo.',
+        'Primero harás 2 anillos de práctica. En la práctica te diremos si '
+            'acertaste; en la prueba ya no.',
       ],
-      primaryLabel: 'Empezar',
+      example: DirectionAnswerExample(
+        orientation: LandoltOrientation.up,
+        dpi: widget.dpi,
+      ),
+      exampleTitle: 'Así se responde',
+      primaryLabel: 'Empezar la práctica',
       onPrimary: _start,
       onExit: widget.onExit,
     ),
     _Stage.distance => widget.distanceCheck(_resume),
     _Stage.practice || _Stage.test => _testView(),
+    _Stage.feedback => PracticeFeedback(
+      step: FlowStep.contrast,
+      correct: _practiceCorrect,
+      message: _practiceCorrect
+          ? 'Acertaste: la abertura estaba hacia ${_practiceShown.label}.'
+          : 'La abertura estaba hacia ${_practiceShown.label}. Busca el '
+                'corte del anillo y toca la flecha que apunta hacia él.',
+      visual: DirectionAnswerExample(
+        orientation: _practiceShown,
+        dpi: widget.dpi,
+      ),
+      nextInfo: _showStage == _Stage.test
+          ? 'Terminó la práctica. Ahora empieza la prueba: el anillo se irá '
+                'aclarando y ya no te diremos si aciertas. Si dudas, elige '
+                'la flecha que te parezca.'
+          : 'Ahora un anillo más de práctica.',
+      continueLabel: _showStage == _Stage.test
+          ? 'Empezar la prueba'
+          : 'Siguiente práctica',
+      onContinue: _afterFeedback,
+      onExit: widget.onExit,
+    ),
     _Stage.reexplain => InstructionView(
       title: 'Vamos otra vez',
       step: FlowStep.contrast,
@@ -259,10 +326,9 @@ class _ContrastScreenState extends State<ContrastScreen> {
 
   String get _progress {
     if (_test.current.practice) {
-      return 'Práctica. ¿Hacia dónde está la abertura?';
+      return 'Práctica · ${widget.eye.label}';
     }
-    return '${widget.eye.label} · Contraste, anillo '
-        '${_test.scoredAnswered + 1}';
+    return '${widget.eye.label} · Anillo ${_test.scoredAnswered + 1}';
   }
 
   Widget _testView() {
@@ -273,13 +339,14 @@ class _ContrastScreenState extends State<ContrastScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(
-              _progress,
-              style: AppText.label.copyWith(color: AppColors.testInk),
+            child: TestPrompt(
+              question: '¿Hacia dónde está la abertura?',
+              detail: _progress,
             ),
           ),
           IconButton(
             tooltip: 'Pausa',
+            iconSize: 30,
             color: AppColors.testInk,
             icon: const Icon(Icons.pause_rounded),
             onPressed: _pauseByUser,

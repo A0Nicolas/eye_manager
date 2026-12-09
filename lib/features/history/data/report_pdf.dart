@@ -225,7 +225,8 @@ pw.Widget _summaryPage(SessionResult s, Interpretation i) {
         for (final w in i.warnings) pdfText('- $w', style: PdfStyles.small),
       ],
       PdfStyles.section('Limitaciones'),
-      for (final l in i.limitations) pdfText('- $l', style: PdfStyles.small),
+      for (final l in studentLimitations)
+        pdfText('- $l', style: PdfStyles.small),
       pw.Spacer(),
       pdfText(
         'En la página 2 está el detalle técnico de cada prueba.',
@@ -240,6 +241,8 @@ List<pw.Widget> _technicalPage(SessionResult s, Interpretation i) => [
   _header(s, 'Detalle técnico (para el investigador)'),
   ...colorTechnicalWidgets(s, i),
   if (s.contrast.isNotEmpty) ..._contrastDetail(s, i),
+  PdfStyles.section('Limitaciones del método'),
+  for (final l in i.limitations) pdfText('- $l', style: PdfStyles.small),
   PdfStyles.section('Fuentes'),
   pdfText(_sources(s), style: PdfStyles.small),
 ];

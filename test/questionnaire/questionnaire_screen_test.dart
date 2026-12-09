@@ -30,20 +30,28 @@ Future<_H> _pump(
   return h;
 }
 
-/// Toca una opción visible y espera el avance.
+/// Toca una opción visible y espera el avance. Con letra grande una opción
+/// puede ser más alta que el área visible: se toca su parte superior, que
+/// ensureVisible deja a la vista.
 Future<void> _choose(WidgetTester tester, String label) async {
   final f = find.widgetWithText(ChoiceTile, label);
   await tester.ensureVisible(f);
   await tester.pump();
-  expect(f.hitTestable(), findsOneWidget, reason: label);
-  await tester.tap(f);
+  final point = tester.getRect(f).topLeft + const Offset(24, 16);
+  final hit = tester.hitTestOnBinding(point);
+  expect(
+    hit.path.any((e) => e.target == tester.renderObject(f)),
+    isTrue,
+    reason: label,
+  );
+  await tester.tapAt(point);
   await tester.pump();
   await tester.pump(QuestionnaireScreen.advance);
   expect(tester.takeException(), isNull);
 }
 
 Future<void> _back(WidgetTester tester) async {
-  await tester.tap(find.text('Atrás'));
+  await tester.tap(find.text(QuestionnaireScreen.backLabel));
   await tester.pump();
 }
 
@@ -74,8 +82,7 @@ void main() {
     await _choose(tester, 'No');
     for (var i = 0; i < 16; i++) {
       expect(find.text('Pregunta ${i + 4} de 19'), findsOneWidget);
-      expect(find.text(cvsqItems[i]), findsOneWidget);
-      expect(find.text('¿Con qué intensidad?'), findsNothing);
+      expect(find.text('Molestia: ${cvsqItems[i]}'), findsOneWidget);
       switch (i % 3) {
         case 0:
           await _symptom(tester, CvsqFrequency.never);
@@ -110,7 +117,7 @@ void main() {
     await _start(tester);
     await _choose(tester, '18 a 24 años');
     await _choose(tester, 'No');
-    expect(find.text('Ardor'), findsOneWidget);
+    expect(find.text('Molestia: Ardor'), findsOneWidget);
     expect(find.text('Pregunta 3 de 18'), findsOneWidget);
     for (var i = 0; i < 16; i++) {
       await _symptom(tester, CvsqFrequency.never);
@@ -129,18 +136,19 @@ void main() {
     await _choose(tester, 'Sí');
     await _choose(tester, 'Sí');
     await _symptom(tester, CvsqFrequency.often, CvsqIntensity.intense);
-    expect(find.text('Picor'), findsOneWidget);
-    await _back(tester);
-    expect(find.text('Ardor'), findsOneWidget);
-    // Se ve lo elegido, con intensidad a la vista.
+    expect(find.text('Molestia: Picor'), findsOneWidget);
     bool selected(String label) => tester
         .widget<ChoiceTile>(find.widgetWithText(ChoiceTile, label))
         .selected;
-    expect(selected('A menudo o siempre'), isTrue);
+    // Primero vuelve a la intensidad y luego a la frecuencia, con lo elegido.
+    await _back(tester);
+    expect(find.text('Molestia: Ardor'), findsOneWidget);
     expect(selected('Intensa'), isTrue);
+    await _back(tester);
+    expect(selected('A menudo o siempre'), isTrue);
     // Cambiar a "Nunca" quita la intensidad y avanza.
     await _symptom(tester, CvsqFrequency.never);
-    expect(find.text('Picor'), findsOneWidget);
+    expect(find.text('Molestia: Picor'), findsOneWidget);
     // Volver hasta "¿Usas lentes?" y cambiar a "No" quita la pregunta de
     // lentes puestos.
     for (var i = 0; i < 3; i++) {
@@ -148,7 +156,7 @@ void main() {
     }
     expect(find.text('¿Usas lentes o lentes de contacto?'), findsOneWidget);
     await _choose(tester, 'No');
-    expect(find.text('Ardor'), findsOneWidget);
+    expect(find.text('Molestia: Ardor'), findsOneWidget);
     for (var i = 0; i < 16; i++) {
       await _symptom(tester, CvsqFrequency.never);
     }
@@ -158,6 +166,46 @@ void main() {
     expect(r.correctionOn, isNull);
     expect(r.answers.first.frequency, CvsqFrequency.never);
     expect(r.score, 0);
+  });
+
+  testWidgets('Siguiente avanza sin cambiar la respuesta', (tester) async {
+    await _pump(tester);
+    await _start(tester);
+    final next = find.widgetWithText(
+      PrimaryButton,
+      QuestionnaireScreen.nextLabel,
+    );
+    // Sin respuesta, Siguiente está deshabilitado.
+    expect(tester.widget<PrimaryButton>(next).onPressed, isNull);
+    await _choose(tester, '18 a 24 años');
+    await _back(tester);
+    expect(find.text('¿Cuántos años tienes?'), findsOneWidget);
+    expect(tester.widget<PrimaryButton>(next).onPressed, isNotNull);
+    await tester.tap(next);
+    await tester.pump();
+    expect(find.text('¿Usas lentes o lentes de contacto?'), findsOneWidget);
+    // La flecha de arriba también vuelve.
+    await tester.tap(find.byTooltip('Pregunta anterior'));
+    await tester.pump();
+    expect(find.text('¿Cuántos años tienes?'), findsOneWidget);
+  });
+
+  testWidgets('la intensidad es la parte 2 de la misma pregunta', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _start(tester);
+    await _choose(tester, '18 a 24 años');
+    await _choose(tester, 'No');
+    expect(
+      find.text('¿Con qué frecuencia notas ardor en los ojos?'),
+      findsOneWidget,
+    );
+    await _choose(tester, CvsqFrequency.often.label);
+    expect(find.text('Cuando lo notas, ¿qué tan fuerte es?'), findsOneWidget);
+    expect(find.text('Pregunta 3 de 18 · parte 2 de 2'), findsOneWidget);
+    await _choose(tester, CvsqIntensity.moderate.label);
+    expect(find.text('Pregunta 4 de 18'), findsOneWidget);
   });
 
   testWidgets('Atrás en la primera pregunta vuelve a la introducción', (
@@ -212,7 +260,7 @@ void main() {
       find.bySemanticsLabel(RegExp('^Ocasionalmente. Episodios sueltos')),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('Ardor'), findsOneWidget);
+    expect(find.bySemanticsLabel('Molestia: Ardor'), findsOneWidget);
     sem.dispose();
   });
 
@@ -226,8 +274,11 @@ void main() {
         await _choose(tester, 'Sí');
         await _choose(tester, 'Sí');
         for (var i = 0; i < 16; i++) {
-          // Todas las opciones se alcanzan, y Atrás siempre está a la vista.
-          expect(find.text('Atrás').hitTestable(), findsOneWidget);
+          // Todas las opciones se alcanzan, y Anterior siempre está a la vista.
+          expect(
+            find.text(QuestionnaireScreen.backLabel).hitTestable(),
+            findsOneWidget,
+          );
           await _symptom(tester, CvsqFrequency.often, CvsqIntensity.intense);
         }
         expect(h.results.single.score, cvsqMaxScore);

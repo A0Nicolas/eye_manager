@@ -78,30 +78,34 @@ class _ResultScreenState extends State<ResultScreen> {
       title: 'Tu resultado',
       step: FlowStep.result,
       onExit: _confirm,
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'No es un diagnóstico ni reemplaza al optómetra u oftalmólogo.',
-            style: AppText.caption,
-          ),
-          if (widget.onSharePdf != null) ...[
+      // El aviso y la acción caben siempre sin desplazarse.
+      footer: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'No es un diagnóstico ni reemplaza al optómetra u oftalmólogo.',
+              style: AppText.caption,
+            ),
+            if (widget.onSharePdf != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              SecondaryButton(
+                label: _sharing ? 'Generando PDF…' : 'Compartir reporte PDF',
+                icon: Icons.picture_as_pdf_rounded,
+                onPressed: _sharing ? null : _share,
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
-            SecondaryButton(
-              label: _sharing ? 'Generando PDF…' : 'Compartir reporte PDF',
-              icon: Icons.picture_as_pdf_rounded,
-              onPressed: _sharing ? null : _share,
+            PrimaryButton(
+              label: widget.fromHistory ? 'Volver' : 'Nueva evaluación',
+              icon: widget.fromHistory
+                  ? Icons.arrow_back_rounded
+                  : Icons.refresh_rounded,
+              onPressed: _confirm,
             ),
           ],
-          const SizedBox(height: AppSpacing.sm),
-          PrimaryButton(
-            label: widget.fromHistory ? 'Volver' : 'Nueva evaluación',
-            icon: widget.fromHistory
-                ? Icons.arrow_back_rounded
-                : Icons.refresh_rounded,
-            onPressed: _confirm,
-          ),
-        ],
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -122,7 +126,7 @@ class _ResultScreenState extends State<ResultScreen> {
             const SizedBox(height: AppSpacing.sm),
             NoticeBanner(message: w, kind: StatusKind.warning),
           ],
-          const _Section('Por ojo'),
+          const _Section('Agudeza y contraste (40 cm)'),
           for (final e in Eye.values) ...[
             _EyeCard(i.eyes[e]!, s.acuity[e], s.refraction[e], i),
             const SizedBox(height: AppSpacing.md),
@@ -138,7 +142,14 @@ class _ResultScreenState extends State<ResultScreen> {
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [for (final l in i.limitations) _Bullet(l)],
+              children: [
+                for (final l in studentLimitations) _Bullet(l),
+                const SizedBox(height: AppSpacing.xs),
+                const Text(
+                  'El PDF incluye una segunda página con el detalle técnico.',
+                  style: AppText.caption,
+                ),
+              ],
             ),
           ),
         ],
@@ -239,11 +250,6 @@ class _MainCard extends StatelessWidget {
 
 const _invalidHeadline = 'Medición informativa, no válida';
 
-/// Clasificación de una sesión no válida: solo en modo demo y como ejemplo.
-String? _example(Interpretation i, String text) => i.showsClassification
-    ? 'Ejemplo del clasificador: ${lowerFirst(text)}.'
-    : null;
-
 class _EyeCard extends StatelessWidget {
   const _EyeCard(
     this.findings,
@@ -277,7 +283,7 @@ class _EyeCard extends StatelessWidget {
       headline: valid || a == null ? eyeHeadline(f) : _invalidHeadline,
       statusLabel: status,
       detail: !valid
-          ? (a == null ? null : _example(interpretation, eyeHeadline(f)))
+          ? null
           : f.borderlineNote
           ? borderlineNote(f)
           : null,
@@ -295,7 +301,7 @@ class _EyeCard extends StatelessWidget {
               header: true,
               child: Text('Sensibilidad al contraste', style: AppText.label),
             ),
-            _Datum('logCS', contrastValue(f)),
+            _Datum('Valor (logCS)', contrastValue(f)),
             if (valid) _Datum('Resultado', contrastHeadline(f)),
             Text(contrastReference, style: AppText.caption),
           ],
@@ -365,7 +371,7 @@ class _ColorCard extends StatelessWidget {
     final p = r == null ? null : colorProfileOf(r);
     if (f == null || r == null) {
       return const ResultCard(
-        title: 'Láminas de color',
+        title: 'Visión del color',
         icon: Icons.palette_rounded,
         kind: StatusKind.neutral,
         headline: 'Prueba no realizada',
@@ -382,37 +388,32 @@ class _ColorCard extends StatelessWidget {
             ),
           };
     return ResultCard(
-      title: 'Láminas de color',
+      title: 'Visión del color',
       icon: Icons.palette_rounded,
       kind: kind,
       headline: valid ? colorHeadline(f) : _invalidHeadline,
       statusLabel: status,
-      detail: valid
-          ? null
-          : _example(
-              interpretation,
-              [
-                colorHeadline(f),
-                if (f.type case final type?) lowerFirst(typeLabel(type)),
-                if (f.severity case final s?) lowerFirst(severityLabel(s)),
-              ].join('; '),
-            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ScoreScale(score: r.correct, total: r.total, neutral: !valid),
           if (p != null) ...[
             if (valid) ...[
+              Text(colorProfileSummary(p), style: AppText.body),
               const SizedBox(height: AppSpacing.md),
-              Text(colorProfileSummary(p)),
             ],
-            const SizedBox(height: AppSpacing.md),
-            _ProfileBars(p),
-            if (valid && p.reliable && p.type != ColorProfileType.none) ...[
-              const SizedBox(height: AppSpacing.md),
-              _Datum('Confianza del tipo', confidenceLabel(p.confidence)),
-            ],
-          ] else if (f.type case final type? when valid) ...[
+            _Datum(
+              'Láminas con números',
+              '${p.screeningCorrect} de ${p.screeningTotal}',
+            ),
+            _Datum(
+              'Figuras de color vistas',
+              '${r.correct - p.screeningCorrect} de '
+                  '${r.total - p.screeningTotal}',
+            ),
+          ] else ...[
+            ScoreScale(score: r.correct, total: r.total, neutral: !valid),
+          ],
+          if (f.type case final type? when valid && p == null) ...[
             const SizedBox(height: AppSpacing.md),
             _Datum('Tipo orientativo', typeLabel(type)),
           ],
@@ -426,71 +427,6 @@ class _ColorCard extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// Índice de error por eje (0 a 100). El número va siempre escrito: el
-/// estado no depende solo del color de la barra.
-class _ProfileBars extends StatelessWidget {
-  const _ProfileBars(this.profile);
-  final ColorProfile profile;
-
-  static const _axes = {
-    PlateAxis.protan: 'Rojo (protán)',
-    PlateAxis.deutan: 'Verde (deután)',
-    PlateAxis.tritan: 'Azul-amarillo (tritán)',
-  };
-
-  /// Número y estado en texto: no depende del color de la barra.
-  static String _status(int value, PlateAxis a) {
-    final cut = a == PlateAxis.tritan
-        ? ColorProfileRules.tritanIndex
-        : ColorProfileRules.deficitIndex;
-    return '$value · ${value >= cut ? 'alto' : 'normal'}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Índice de error por eje (0 a 100)',
-          style: theme.textTheme.labelLarge,
-        ),
-        for (final MapEntry(key: a, value: label) in _axes.entries)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Semantics(
-              label:
-                  '$label: índice ${profile.errorIndex[a] ?? 0} de 100, '
-                  '${_status(profile.errorIndex[a] ?? 0, a)}',
-              excludeSemantics: true,
-              child: Row(
-                children: [
-                  Expanded(flex: 5, child: Text(label)),
-                  Expanded(
-                    flex: 4,
-                    child: LinearProgressIndicator(
-                      value: (profile.errorIndex[a] ?? 0) / 100,
-                      minHeight: 8,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    flex: 3,
-                    child: Text(
-                      _status(profile.errorIndex[a] ?? 0, a),
-                      textAlign: TextAlign.end,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
@@ -602,8 +538,8 @@ class _ReliabilityTile extends StatelessWidget {
       kind: kind,
       statusLabel: i.reliability.label,
       hint:
-          'Según pausas por distancia, rostro perdido y láminas sin '
-          'respuesta.',
+          'Depende de si mantuviste la distancia, el ojo tapado y '
+          'respondiste a tiempo.',
     );
   }
 }

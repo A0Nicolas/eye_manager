@@ -64,7 +64,7 @@ abstract final class AppSpacing {
 
   /// Objetivo táctil mínimo y altura de los botones.
   static const double touch = 48;
-  static const double control = 56;
+  static const double control = 60;
 }
 
 abstract final class AppRadius {
@@ -97,14 +97,14 @@ abstract final class AppText {
     color: AppColors.ink,
   );
   static const title = TextStyle(
-    fontSize: 24,
+    fontSize: 26,
     height: 1.25,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.4,
     color: AppColors.ink,
   );
   static const heading = TextStyle(
-    fontSize: 18,
+    fontSize: 20,
     height: 1.3,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.1,
@@ -112,32 +112,32 @@ abstract final class AppText {
   );
   static const body = TextStyle(
     letterSpacing: 0,
-    fontSize: 16,
+    fontSize: 17,
     height: 1.45,
     color: AppColors.ink,
   );
   static const bodyMuted = TextStyle(
     letterSpacing: 0,
-    fontSize: 16,
+    fontSize: 17,
     height: 1.45,
     color: AppColors.inkMuted,
   );
   static const label = TextStyle(
     letterSpacing: 0,
-    fontSize: 14,
+    fontSize: 16,
     height: 1.3,
     fontWeight: FontWeight.w700,
     color: AppColors.ink,
   );
   static const caption = TextStyle(
     letterSpacing: 0,
-    fontSize: 14,
+    fontSize: 15,
     height: 1.4,
     color: AppColors.inkMuted,
   );
   static const button = TextStyle(
     letterSpacing: 0,
-    fontSize: 17,
+    fontSize: 18,
     height: 1.25,
     fontWeight: FontWeight.w700,
   );

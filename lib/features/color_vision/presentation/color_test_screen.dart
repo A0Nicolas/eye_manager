@@ -28,7 +28,16 @@ enum _Stage {
   bool get showsStimulus =>
       this == demo || this == plates || this == ladderDemo || this == ladder;
   bool get quadrants => this == ladderDemo || this == ladder;
+
+  /// Las prácticas no tienen límite de tiempo: se aprende sin prisa.
+  bool get timed => this == plates || this == ladder;
 }
+
+const _shapeNames = {
+  FigureShape.circle: 'un círculo',
+  FigureShape.cross: 'una cruz',
+  FigureShape.triangle: 'un triángulo',
+};
 
 /// Lámina de ejemplo de las instrucciones de la escalera: dos figuras por
 /// luminancia, que ve todo el mundo.
@@ -96,6 +105,10 @@ class _ColorTestScreenState extends State<ColorTestScreen>
 
   /// Cuadrantes marcados en la lámina actual (escalera).
   final Set<int> _taps = {};
+
+  /// Corrección de la última práctica (texto) y si acertó.
+  String _practiceMessage = '';
+  bool _practiceCorrect = false;
 
   /// Cambia con cada estímulo e interrupción: invalida los avisos tardíos.
   int _turn = 0;
@@ -213,6 +226,7 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   void _start() {
     setState(() => _accepting = true);
     _startedAt += _sinceStart;
+    if (!_stage.timed) return;
     _timer = Timer(_limit, _hidePlate);
     _ticker.start();
   }
@@ -254,6 +268,16 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   void _finishPlate({int? number, bool expired = false, bool force = false}) {
     if (!_accepting) return;
     if (_stage == _Stage.demo) {
+      final expected = _exam.demo.number;
+      _practiceCorrect = number == expected;
+      _practiceMessage = _practiceCorrect
+          ? 'Acertaste: la lámina tenía el número $expected.'
+          : number == null
+          ? 'La lámina tenía el número $expected. Mira los puntos de otro '
+                'color que forman el número.'
+          : 'La lámina tenía el número $expected y escribiste $number. '
+                'Mira con calma los puntos de otro color que forman el '
+                'número.';
       _exam.replaceDemo();
       _enter(_Stage.demoDone);
       return;
@@ -278,6 +302,18 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   }) {
     if (!_accepting) return;
     if (_stage == _Stage.ladderDemo) {
+      final figures = _exam.ladderDemo.figures;
+      final expected = {for (final f in figures) f.quadrant};
+      final where = [
+        for (final f in figures)
+          '${_shapeNames[f.shape]} ${_quadrantPhrase(f.quadrant)}',
+      ].join(' y ');
+      _practiceCorrect =
+          expected.length == taps.length && expected.containsAll(taps);
+      _practiceMessage = _practiceCorrect
+          ? 'Acertaste: había $where.'
+          : 'Había $where. Marca solo los cuadrantes donde ves una figura y '
+                'luego toca «Listo».';
       _exam.replaceLadderDemo();
       _enter(_Stage.ladderDemoDone);
       return;
@@ -308,7 +344,8 @@ class _ColorTestScreenState extends State<ColorTestScreen>
         title: 'Prueba en pausa',
         text:
             'Tus respuestas se conservan. Si estabas viendo una lámina, la '
-            'cambiaremos por otra. Vuelve a ponerte a 40 cm y continúa.',
+            'cambiaremos por otra. Vuelve a ponerte a 40 cm y toca '
+            '«Continuar».',
         primary: 'Continuar',
         onPrimary: () => _enter(_stage),
       );
@@ -319,35 +356,38 @@ class _ColorTestScreenState extends State<ColorTestScreen>
         step: FlowStep.color,
         illustration: const PlatesIllustration(),
         points: const [
-          'Mantén ambos ojos abiertos y el teléfono a 40 cm, de frente.',
-          'Cada lámina tiene un número de 1 o 2 cifras formado por puntos. '
-              'Escríbelo en el teclado; las casillas de arriba indican '
-              'cuántas cifras tiene.',
-          'Tienes 3 segundos por lámina. Si solo ves una cifra, tócala y '
-              'toca «Listo». Si no ves nada, toca «No veo número»: en '
-              'algunas láminas es lo esperado.',
-          'Primero verás una lámina de demostración, que no cuenta.',
+          'Destapa los dos ojos: esta prueba se hace con ambos ojos '
+              'abiertos. Mantén el teléfono a 40 cm, de frente.',
+          'Verás un círculo lleno de puntos de colores. Algunos puntos, de '
+              'otro color, forman un número de 1 o 2 cifras.',
+          'Escribe el número con el teclado de abajo. Las casillas de '
+              'arriba te dicen cuántas cifras tiene.',
+          'Si solo ves una cifra, tócala y luego «Listo». Si no ves ningún '
+              'número, toca «No veo número»: en algunas láminas es lo '
+              'esperado.',
+          'En la prueba, cada lámina se ve 3 segundos y luego se oculta; '
+              'tendrás unos segundos más para escribir. Un círculo con '
+              'números te muestra el tiempo que queda.',
+          'Primero harás una práctica sin límite de tiempo, que no cuenta.',
         ],
         notice:
             'Apaga el protector ocular y los demás filtros de pantalla: '
             'cambian los colores.',
         noticeKind: StatusKind.warning,
-        primaryLabel: 'Ver la demostración',
+        primaryLabel: 'Hacer la práctica',
         onPrimary: () => _enter(_Stage.demo),
         onExit: widget.onExit,
       ),
-      _Stage.demoDone => _page(
-        title: 'Demostración terminada',
-        text:
-            'Ahora verás ${ColorProtocol.screeningPlates} láminas seguidas, '
-            'con 3 segundos para cada una. Responde con un solo intento.',
-        primary: 'Comenzar las láminas',
+      _Stage.demoDone => _feedback(
+        next:
+            'Ahora vienen ${ColorProtocol.screeningPlates} láminas seguidas. '
+            'Cada una se ve 3 segundos y luego se oculta, así que mírala '
+            'enseguida. Responde una sola vez: ya no te diremos si '
+            'aciertas.',
+        primary: 'Empezar las láminas',
         onPrimary: () => _enter(_Stage.plates),
-        secondary: SecondaryButton(
-          label: 'Repetir la demostración',
-          icon: Icons.replay_rounded,
-          onPressed: () => _enter(_Stage.demo),
-        ),
+        repeatLabel: 'Repetir la práctica',
+        onRepeat: () => _enter(_Stage.demo),
       ),
       _Stage.ladderIntro => InstructionView(
         title: 'Visión del color: figuras',
@@ -362,34 +402,35 @@ class _ColorTestScreenState extends State<ColorTestScreen>
           ),
         ),
         points: const [
-          'Ahora verás láminas con figuras simples hechas de puntos: un '
-              'círculo, una cruz o un triángulo. En el ejemplo hay un '
-              'círculo arriba a la derecha y una cruz abajo a la izquierda.',
-          'Cada lámina puede tener figuras en ninguno, uno o dos de sus '
-              'cuatro cuadrantes.',
-          'Toca abajo el botón de cada cuadrante donde veas una figura (se '
-              'marca con ✓) y luego «Listo». Si no ves ninguna, toca «No veo '
-              'ninguna».',
-          'Tienes 5 segundos para mirar y 4 más para responder. Algunas '
-              'figuras son muy tenues: es normal no verlas todas.',
-          'Primero harás una práctica, que no cuenta.',
+          'Sigue con los dos ojos abiertos y el teléfono a 40 cm.',
+          'Ahora no hay números: verás figuras simples hechas de puntos de '
+              'color (un círculo, una cruz o un triángulo). En el ejemplo '
+              'hay un círculo arriba a la derecha y una cruz abajo a la '
+              'izquierda.',
+          'Imagina la lámina dividida en 4 partes: arriba izquierda, arriba '
+              'derecha, abajo izquierda y abajo derecha. Puede haber figuras '
+              'en ninguna, una o dos partes.',
+          'Abajo hay un botón para cada parte. Toca cada parte donde veas una '
+              'figura (queda marcada con ✓; tócala otra vez para quitarla) y '
+              'luego «Listo». Si no ves ninguna, toca «No veo ninguna».',
+          'En la prueba tendrás 5 segundos para mirar y 4 más para '
+              'responder. Algunas figuras son muy tenues: es normal no verlas '
+              'todas.',
+          'Primero harás una práctica sin límite de tiempo, que no cuenta.',
         ],
         primaryLabel: 'Hacer la práctica',
         onPrimary: () => _enter(_Stage.ladderDemo),
         onExit: widget.onExit,
       ),
-      _Stage.ladderDemoDone => _page(
-        title: 'Práctica terminada',
-        text:
-            'Ahora verás ${ColorProtocol.ladderPlates} láminas seguidas. '
-            'Marca solo los cuadrantes donde veas una figura.',
-        primary: 'Comenzar las figuras',
+      _Stage.ladderDemoDone => _feedback(
+        next:
+            'Ahora vienen ${ColorProtocol.ladderPlates} láminas seguidas. '
+            'Marca solo las partes donde veas una figura; si no ves ninguna, '
+            'toca «No veo ninguna». Ya no te diremos si aciertas.',
+        primary: 'Empezar las figuras',
         onPrimary: () => _enter(_Stage.ladder),
-        secondary: SecondaryButton(
-          label: 'Repetir la práctica',
-          icon: Icons.replay_rounded,
-          onPressed: () => _enter(_Stage.ladderDemo),
-        ),
+        repeatLabel: 'Repetir la práctica',
+        onRepeat: () => _enter(_Stage.ladderDemo),
       ),
       _Stage.demo || _Stage.plates => _buildPlate(),
       _Stage.ladderDemo || _Stage.ladder => _buildLadder(),
@@ -420,6 +461,56 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     body: Text(text, style: AppText.body),
   );
 
+  /// Corrección de la práctica y qué viene después.
+  Widget _feedback({
+    required String next,
+    required String primary,
+    required VoidCallback onPrimary,
+    required String repeatLabel,
+    required VoidCallback onRepeat,
+  }) => FlowScaffold(
+    title: _practiceCorrect ? '¡Muy bien!' : 'Fíjate en esto',
+    step: FlowStep.color,
+    onExit: widget.onExit,
+    footer: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PrimaryButton(
+          label: primary,
+          icon: Icons.arrow_forward_rounded,
+          onPressed: onPrimary,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SecondaryButton(
+          label: repeatLabel,
+          icon: Icons.replay_rounded,
+          onPressed: onRepeat,
+        ),
+      ],
+    ),
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NoticeBanner(
+          kind: _practiceCorrect ? StatusKind.ok : StatusKind.info,
+          icon: _practiceCorrect
+              ? Icons.check_circle_rounded
+              : Icons.lightbulb_rounded,
+          message: _practiceMessage,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text(next, style: AppText.body),
+      ],
+    ),
+  );
+
+  static String _quadrantPhrase(int q) => switch (q) {
+    0 => 'arriba a la izquierda',
+    1 => 'arriba a la derecha',
+    2 => 'abajo a la izquierda',
+    _ => 'abajo a la derecha',
+  };
+
   Widget _ring() => RepaintBoundary(
     child: ValueListenableBuilder(
       valueListenable: _elapsed,
@@ -438,12 +529,12 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   Widget _buildPlate() => _test(
     header: Row(
       children: [
-        _ring(),
-        const SizedBox(width: AppSpacing.md),
+        if (_stage.timed) ...[_ring(), const SizedBox(width: AppSpacing.md)],
         Expanded(
-          child: _headerText(
-            _stage == _Stage.demo
-                ? 'Demostración'
+          child: TestPrompt(
+            question: '¿Qué número ves?',
+            detail: _stage == _Stage.demo
+                ? 'Práctica, sin límite de tiempo'
                 : 'Lámina ${_exam.blockIndex} de '
                       '${ColorProtocol.screeningPlates}',
           ),
@@ -463,13 +554,13 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   Widget _buildLadder() => _test(
     header: Row(
       children: [
-        _ring(),
-        const SizedBox(width: AppSpacing.md),
+        if (_stage.timed) ...[_ring(), const SizedBox(width: AppSpacing.md)],
         Expanded(
-          child: _headerText(
-            _stage == _Stage.ladderDemo
-                ? 'Práctica: ¿dónde ves figuras?'
-                : 'Figuras ${_exam.blockIndex} de '
+          child: TestPrompt(
+            question: '¿Dónde ves figuras?',
+            detail: _stage == _Stage.ladderDemo
+                ? 'Práctica, sin límite de tiempo'
+                : 'Lámina ${_exam.blockIndex} de '
                       '${ColorProtocol.ladderPlates}',
           ),
         ),
@@ -485,13 +576,6 @@ class _ColorTestScreenState extends State<ColorTestScreen>
     body: _plate == null ? null : PlateView(plate: _plate!),
   );
 
-  Widget _headerText(String text) => Text(
-    text,
-    maxLines: 2,
-    overflow: TextOverflow.ellipsis,
-    style: AppText.label.copyWith(color: AppColors.testInk),
-  );
-
   /// Pantalla de estímulo. No escala la letra, para que la lámina mida lo
   /// mismo con cualquier ajuste del sistema.
   Widget _test({
@@ -501,8 +585,8 @@ class _ColorTestScreenState extends State<ColorTestScreen>
   }) => MediaQuery.withNoTextScaling(
     child: TestScaffold(
       onExit: widget.onExit,
-      header: SizedBox(
-        height: AppSpacing.control,
+      header: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSpacing.control),
         child: Align(alignment: Alignment.centerLeft, child: header),
       ),
       footer: footer,

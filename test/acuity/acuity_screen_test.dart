@@ -115,12 +115,14 @@ Future<void> _answer(
   await tester.tap(_key(target));
   await tester.pump();
   await tester.pump(AcuityScreen.gap);
+  await _skipFeedback(tester);
 }
 
 Future<void> _tapUnsure(WidgetTester tester) async {
   await tester.tap(_unsure);
   await tester.pump();
   await tester.pump(AcuityScreen.gap);
+  await _skipFeedback(tester);
 }
 
 Future<void> _ready(WidgetTester tester) async {
@@ -131,7 +133,7 @@ Future<void> _ready(WidgetTester tester) async {
 
 /// Introducción y comprobación de distancia: queda en la práctica.
 Future<void> _start(WidgetTester tester) async {
-  await tester.tap(find.text('Empezar'));
+  await tester.tap(find.text('Empezar la práctica'));
   await tester.pump();
   expect(find.byType(LandoltC), findsNothing);
   await _ready(tester);
@@ -176,6 +178,18 @@ Future<void> _pauseAndResume(
   await tester.pump();
   h.monitor.status = DistanceStatus.ok;
   await _ready(tester);
+}
+
+/// Tras una práctica aparece su corrección: se continúa.
+Future<void> _skipFeedback(WidgetTester tester) async {
+  for (final label in ['Siguiente práctica', 'Empezar la prueba']) {
+    if (find.text(label).evaluate().isNotEmpty) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(AcuityScreen.gap);
+      return;
+    }
+  }
 }
 
 void main() {
@@ -358,7 +372,7 @@ void main() {
     tester,
   ) async {
     final h = await _pump(tester);
-    await tester.tap(find.text('Empezar'));
+    await tester.tap(find.text('Empezar la práctica'));
     await tester.pump();
     expect(find.text('LISTO'), findsOneWidget);
     expect(find.byType(LandoltC), findsNothing);
@@ -375,9 +389,9 @@ void main() {
   testWidgets('contador de optotipos', (tester) async {
     final h = await _pump(tester);
     await _toTest(tester, h);
-    expect(find.text('Ojo derecho · Optotipo 1 de ~20'), findsOneWidget);
+    expect(find.text('Ojo derecho · Anillo 1 de ~20'), findsOneWidget);
     await _answer(tester, h, correct: true);
-    expect(find.text('Ojo derecho · Optotipo 2 de ~20'), findsOneWidget);
+    expect(find.text('Ojo derecho · Anillo 2 de ~20'), findsOneWidget);
   });
 
   testWidgets('falla la práctica dos veces → peor que 1,0', (tester) async {
@@ -417,7 +431,7 @@ void main() {
     await _tapUnsure(tester);
     await _answer(tester, h, correct: true);
     expect(h.engine.current.kind, AcuityTrialKind.locate);
-    expect(find.textContaining('Optotipo 1'), findsOneWidget);
+    expect(find.textContaining('Anillo 1'), findsOneWidget);
   });
 
   testWidgets('falla todo: peor que 1,0 como 1,10, con controles', (
@@ -529,7 +543,7 @@ void main() {
       h.monitor.status = DistanceStatus.ok;
       await _ready(tester);
       // Sigue donde estaba, sin registrar nada durante la pausa.
-      expect(find.textContaining('Optotipo 2'), findsOneWidget);
+      expect(find.textContaining('Anillo 2'), findsOneWidget);
       expect(h.engine.current.levelCenti, level);
       await _answer(tester, h, correct: true);
       expect(h.engine.trials.last.afterPause, isTrue);
@@ -554,7 +568,7 @@ void main() {
     }
     expect(seen.length, greaterThan(3));
     expect(h.engine.trials.where((t) => !t.practice), isEmpty);
-    expect(find.textContaining('Optotipo 1'), findsOneWidget);
+    expect(find.textContaining('Anillo 1'), findsOneWidget);
   });
 
   testWidgets('pausa durante un control: lo vuelve a mostrar', (tester) async {
@@ -565,7 +579,7 @@ void main() {
       await _answer(tester, h, correct: true);
     }
     // Un control se ve igual que cualquier optotipo.
-    expect(find.textContaining('Optotipo'), findsOneWidget);
+    expect(find.textContaining('Anillo'), findsOneWidget);
     await _pauseAndResume(tester, h, DistanceStatus.tooFar);
     expect(h.engine.current.kind, AcuityTrialKind.control);
     await _answer(tester, h, correct: false);
@@ -682,7 +696,7 @@ void main() {
       await tester.tap(find.text('Continuar'));
       await tester.pump();
       await _ready(tester);
-      expect(find.textContaining('Optotipo 2'), findsOneWidget);
+      expect(find.textContaining('Anillo 2'), findsOneWidget);
       await _finish(tester, h);
       expect(h.results.single.distancePauses, 0);
       expect(h.results.single.faceLost, isFalse);
@@ -723,7 +737,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     expect(find.byType(LandoltC), findsOneWidget);
     expect(h.engine.trials, hasLength(n + 1));
-    expect(find.textContaining('Optotipo 2'), findsOneWidget);
+    expect(find.textContaining('Anillo 2'), findsOneWidget);
     // Desmontar durante el blanco no deja temporizadores.
     await tester.tap(pad);
     await tester.pumpWidget(const SizedBox());
@@ -778,7 +792,7 @@ void main() {
   testWidgets('ya fuera de rango al empezar', (tester) async {
     final h = await _pump(tester);
     h.monitor.status = DistanceStatus.tooFar;
-    await tester.tap(find.text('Empezar'));
+    await tester.tap(find.text('Empezar la práctica'));
     await tester.pump();
     await _ready(tester);
     await tester.pump(DistanceGuard.monocularPauseDelay);
@@ -821,7 +835,7 @@ void main() {
     expect(find.byType(LandoltC), findsNothing);
     await tester.pump(AcuityScreen.gap);
     expect(find.byType(LandoltC), findsOneWidget);
-    expect(find.textContaining('Optotipo 1'), findsOneWidget);
+    expect(find.textContaining('Anillo 1'), findsOneWidget);
     await _finish(tester, h);
     expect(h.results.single.distancePauses, 0);
   });

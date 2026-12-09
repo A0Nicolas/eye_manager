@@ -9,7 +9,7 @@ class ColorKey extends StatelessWidget {
     required this.semanticLabel,
     required this.onTap,
     required this.child,
-    this.height = 52,
+    this.height = 64,
     this.selected,
   });
   final String semanticLabel;
@@ -56,7 +56,7 @@ class ColorKey extends StatelessWidget {
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: IconTheme.merge(
-              data: IconThemeData(color: ink, size: 32),
+              data: IconThemeData(color: ink, size: 36),
               child: DefaultTextStyle.merge(
                 style: TextStyle(color: ink),
                 child: FittedBox(fit: BoxFit.scaleDown, child: child),
@@ -97,67 +97,78 @@ class PlateKeypad extends StatelessWidget {
   static const doneKey = ValueKey('plate-done');
   static ValueKey<String> digitKey(int d) => ValueKey('digit-$d');
 
+  /// En pantallas bajas las teclas se reducen para que la lámina no quede
+  /// pequeña.
+  static double keyHeightFor(BuildContext context) =>
+      MediaQuery.sizeOf(context).height < 700 ? 52 : 64;
+
   @override
-  Widget build(BuildContext context) => Center(
-    heightFactor: 1,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: AppSpacing.sm,
-        children: [
-          for (var row = 0; row < 3; row++)
+  Widget build(BuildContext context) {
+    final h = keyHeightFor(context);
+    return Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.sm,
+          children: [
+            for (var row = 0; row < 3; row++)
+              Row(
+                spacing: AppSpacing.sm,
+                children: [
+                  for (var col = 0; col < 3; col++)
+                    Expanded(child: _digit(row * 3 + col + 1, h)),
+                ],
+              ),
             Row(
               spacing: AppSpacing.sm,
               children: [
-                for (var col = 0; col < 3; col++)
-                  Expanded(child: _digit(row * 3 + col + 1)),
-              ],
-            ),
-          Row(
-            spacing: AppSpacing.sm,
-            children: [
-              Expanded(child: _digit(0)),
-              Expanded(
-                child: ColorKey(
-                  key: doneKey,
-                  semanticLabel: doneLabel,
-                  onTap: enabled ? onDone : null,
-                  child: const Text(doneLabel, style: _labelStyle),
-                ),
-              ),
-              Expanded(
-                child: ColorKey(
-                  key: noneKey,
-                  semanticLabel: noneLabel,
-                  onTap: enabled ? onNone : null,
-                  child: const Text(
-                    'No veo\nnúmero',
-                    textAlign: TextAlign.center,
-                    style: _labelStyle,
+                Expanded(child: _digit(0, h)),
+                Expanded(
+                  child: ColorKey(
+                    key: doneKey,
+                    semanticLabel: doneLabel,
+                    height: h,
+                    onTap: enabled ? onDone : null,
+                    child: const Text(doneLabel, style: _labelStyle),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+                Expanded(
+                  child: ColorKey(
+                    key: noneKey,
+                    semanticLabel: noneLabel,
+                    height: h,
+                    onTap: enabled ? onNone : null,
+                    child: const Text(
+                      'No veo\nnúmero',
+                      textAlign: TextAlign.center,
+                      style: _labelStyle,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   static const _labelStyle = TextStyle(
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: FontWeight.w700,
     height: 1.1,
   );
 
-  Widget _digit(int d) => ColorKey(
+  Widget _digit(int d, double h) => ColorKey(
     key: digitKey(d),
     semanticLabel: '$d',
+    height: h,
     onTap: enabled ? () => onDigit(d) : null,
     child: Text(
       '$d',
-      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
     ),
   );
 }
@@ -181,8 +192,8 @@ class EntrySlots extends StatelessWidget {
       children: [
         for (var i = 0; i < slots; i++)
           Container(
-            width: 30,
-            height: 40,
+            width: 36,
+            height: 46,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               border: Border.all(color: AppColors.testOutline),
@@ -191,7 +202,7 @@ class EntrySlots extends StatelessWidget {
             child: Text(
               i < digits.length ? '${digits[i]}' : '',
               style: const TextStyle(
-                fontSize: 22,
+                fontSize: 26,
                 fontWeight: FontWeight.w700,
                 color: AppColors.testInk,
               ),
@@ -242,78 +253,82 @@ class QuadrantPad extends StatelessWidget {
     Icons.south_west_rounded,
     Icons.south_east_rounded,
   ];
-  static const double keyHeight = 56;
+  static const double keyHeight = 68;
 
   @override
-  Widget build(BuildContext context) => Center(
-    heightFactor: 1,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 420),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: AppSpacing.sm,
-        children: [
-          for (final row in [0, 2])
+  Widget build(BuildContext context) {
+    final h = MediaQuery.sizeOf(context).height < 700 ? 56.0 : keyHeight;
+    return Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.sm,
+          children: [
+            for (final row in [0, 2])
+              Row(
+                spacing: AppSpacing.sm,
+                children: [
+                  for (final q in [row, row + 1])
+                    Expanded(child: _quadrant(q, h)),
+                ],
+              ),
             Row(
               spacing: AppSpacing.sm,
               children: [
-                for (final q in [row, row + 1]) Expanded(child: _quadrant(q)),
-              ],
-            ),
-          Row(
-            spacing: AppSpacing.sm,
-            children: [
-              Expanded(
-                child: ColorKey(
-                  key: noneKey,
-                  semanticLabel: noneLabel,
-                  height: keyHeight,
-                  onTap: enabled ? onNone : null,
-                  child: const Text(
-                    'No veo\nninguna',
-                    textAlign: TextAlign.center,
-                    style: _labelStyle,
+                Expanded(
+                  child: ColorKey(
+                    key: noneKey,
+                    semanticLabel: noneLabel,
+                    height: h,
+                    onTap: enabled ? onNone : null,
+                    child: const Text(
+                      'No veo\nninguna',
+                      textAlign: TextAlign.center,
+                      style: _labelStyle,
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: ColorKey(
-                  key: doneKey,
-                  semanticLabel: doneLabel,
-                  height: keyHeight,
-                  onTap: enabled ? onDone : null,
-                  child: const Text(doneLabel, style: _labelStyle),
+                Expanded(
+                  child: ColorKey(
+                    key: doneKey,
+                    semanticLabel: doneLabel,
+                    height: h,
+                    onTap: enabled ? onDone : null,
+                    child: const Text(doneLabel, style: _labelStyle),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   static const _labelStyle = TextStyle(
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: FontWeight.w700,
     height: 1.1,
   );
 
-  Widget _quadrant(int q) {
+  Widget _quadrant(int q, double h) {
     final on = selected.contains(q);
     return ColorKey(
       key: quadrantKey(q),
       semanticLabel: 'Figura ${quadrantNames[q].toLowerCase()}',
-      height: keyHeight,
+      height: h,
       selected: on,
       onTap: enabled ? () => onToggle(q) : null,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
-          Icon(on ? Icons.check_circle_rounded : _icons[q], size: 26),
+          Icon(on ? Icons.check_circle_rounded : _icons[q], size: 30),
           Text(
             on ? '${quadrantNames[q]}\n$selectedLabel' : quadrantNames[q],
-            style: _labelStyle.copyWith(fontSize: 15),
+            style: _labelStyle.copyWith(fontSize: 17),
           ),
         ],
       ),

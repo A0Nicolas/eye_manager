@@ -64,7 +64,7 @@ class _TestKey extends StatelessWidget {
     required this.semanticLabel,
     required this.onTap,
     required this.child,
-    this.height = 52,
+    this.height = 64,
   });
   final String semanticLabel;
 
@@ -99,7 +99,7 @@ class _TestKey extends StatelessWidget {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: IconTheme.merge(
-            data: IconThemeData(color: _ink, size: 32),
+            data: IconThemeData(color: _ink, size: 40),
             child: DefaultTextStyle.merge(
               style: TextStyle(color: _ink),
               child: FittedBox(fit: BoxFit.scaleDown, child: child),
@@ -188,7 +188,7 @@ class NumericKeypad extends StatelessWidget {
     onTap: enabled ? () => onDigit(d) : null,
     child: Text(
       '$d',
-      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
     ),
   );
 }
@@ -278,7 +278,7 @@ enum OptotypeDirection {
 
 /// Control de respuesta de la Landolt-C: teclado 3 × 3 con las 8 direcciones
 /// alrededor y «No la distingo» en el centro (docs/contexto/03). Botones de
-/// 64 dp de alto separados 8 dp.
+/// 76 dp de alto separados 8 dp.
 class DirectionPad extends StatelessWidget {
   const DirectionPad({
     super.key,
@@ -302,7 +302,7 @@ class DirectionPad extends StatelessWidget {
   final bool diagonals;
 
   static const unsureKey = ValueKey('unsure');
-  static const double keyHeight = 64;
+  static const double keyHeight = 76;
 
   /// Posición de cada dirección en la rejilla; null = centro.
   static const _grid = [
@@ -319,7 +319,7 @@ class DirectionPad extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     heightFactor: 1,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
+      constraints: const BoxConstraints(maxWidth: 400),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpacing.sm,
@@ -343,12 +343,12 @@ class DirectionPad extends StatelessWidget {
         height: keyHeight,
         onTap: enabled ? onUnsure : null,
         child: SizedBox(
-          width: 84,
+          width: 96,
           child: Text(
             unsureLabel,
             textAlign: TextAlign.center,
             maxLines: 2,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
         ),
       );
@@ -405,9 +405,9 @@ class ChoiceTile extends StatelessWidget {
         onTap: onTap == null ? null : _tap,
         splashFactory: NoSplash.splashFactory,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppSpacing.control),
+          constraints: const BoxConstraints(minHeight: 64),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
                 if (leading != null) ...[leading!, const SizedBox(width: 12)],
@@ -419,14 +419,16 @@ class ChoiceTile extends StatelessWidget {
                       Text(
                         label,
                         style: AppText.label.copyWith(
-                          fontSize: 16,
+                          fontSize: 18,
                           color: onTap == null
                               ? AppColors.disabledInk
                               : AppColors.ink,
                         ),
                       ),
-                      if (subtitle != null)
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
                         Text(subtitle!, style: AppText.caption),
+                      ],
                     ],
                   ),
                 ),
@@ -435,6 +437,7 @@ class ChoiceTile extends StatelessWidget {
                   selected
                       ? Icons.check_circle_rounded
                       : Icons.radio_button_unchecked_rounded,
+                  size: 28,
                   color: selected ? AppColors.navy : AppColors.outline,
                 ),
               ],
