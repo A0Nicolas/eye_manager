@@ -5,23 +5,31 @@ import '../domain/auth_repository.dart';
 import '../domain/validators.dart';
 import 'auth_widgets.dart';
 
-/// Inicio de sesión: correo y contraseña, con acceso al registro y al modo
-/// sin cuenta.
+/// Aviso fijo bajo el saludo.
+const internetNotice =
+    'Necesitas internet para iniciar sesión o crear tu cuenta. Después '
+    'puedes hacer la evaluación sin conexión: tus resultados se envían '
+    'solos cuando vuelva la red.';
+
+/// Error de inicio de sesión sin red.
+const noInternetLoginMessage =
+    'Necesitas internet para iniciar sesión. Conéctate a WiFi o a datos '
+    'móviles e inténtalo de nuevo.';
+
+/// Inicio de sesión obligatorio: correo y contraseña, con acceso al registro.
+/// Hace falta internet para entrar; después la evaluación funciona sin red y
+/// los resultados se envían al volver la conexión.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.repository,
     required this.onSignedIn,
     required this.onCreateAccount,
-    required this.onGuest,
   });
 
   final AuthRepository repository;
   final ValueChanged<UserProfile> onSignedIn;
   final VoidCallback onCreateAccount;
-
-  /// "Probar sin cuenta": no se envía nada.
-  final VoidCallback onGuest;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -53,7 +61,13 @@ class _LoginScreenState extends State<LoginScreen> {
       final user = await widget.repository.login(_email.text, _password.text);
       if (mounted) widget.onSignedIn(user);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(
+          () => _error = e.code == ApiErrorCode.network
+              ? noInternetLoginMessage
+              : e.message,
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = ApiErrorCode.server.defaultMessage);
@@ -83,15 +97,6 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.person_add_alt_1_rounded,
           onPressed: _busy ? null : widget.onCreateAccount,
         ),
-        const SizedBox(height: AppSpacing.xs),
-        TextButton.icon(
-          onPressed: _busy ? null : widget.onGuest,
-          icon: const Icon(Icons.explore_outlined),
-          label: const Text(
-            'Probar sin cuenta (modo demo)',
-            textAlign: TextAlign.center,
-          ),
-        ),
       ],
     ),
     children: [
@@ -107,6 +112,8 @@ class _LoginScreenState extends State<LoginScreen> {
         'proyecto.',
         style: AppText.bodyMuted,
       ),
+      const SizedBox(height: AppSpacing.md),
+      const NoticeBanner(icon: Icons.wifi_rounded, message: internetNotice),
       const SizedBox(height: AppSpacing.lg),
       if (_error case final e?) AuthError(e),
       AutofillGroup(

@@ -28,6 +28,13 @@ enum ApiErrorCode {
   forbidden('forbidden', 'No tienes permiso para hacer esto.'),
   notFound('not_found', 'No se encontró lo que buscabas.'),
 
+  /// Bloqueo temporal tras varios intentos fallidos de inicio de sesión.
+  tooManyAttempts(
+    'too_many_attempts',
+    'Hiciste demasiados intentos fallidos. Espera 15 minutos e inténtalo de '
+        'nuevo.',
+  ),
+
   /// Sin conexión o el servidor no responde.
   network(
     'network',
@@ -112,6 +119,7 @@ class ApiException implements Exception {
           401 => ApiErrorCode.unauthorized,
           403 => ApiErrorCode.forbidden,
           404 => ApiErrorCode.notFound,
+          429 => ApiErrorCode.tooManyAttempts,
           422 => ApiErrorCode.validationError,
           _ => ApiErrorCode.server,
         };

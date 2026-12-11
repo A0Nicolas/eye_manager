@@ -22,7 +22,7 @@ Documentación de fase 2, fuera del repositorio, en `D:\LECTURA\FLUTTER01\docume
 | `api_contrato.md` | Contrato de la API: es la fuente de verdad para la app y el backend |
 | `hallazgos_2026-12-07.md`, `plan_fase3.md` | Fase 3: contraste en lugar de dial y duocromática, escalera de color por eje, luz desactivada |
 | `investigacion_contraste.md`, `investigacion_tipo_daltonismo_laminas.md` | Fuentes de la prueba de contraste y del análisis del posible tipo de daltonismo |
-| `plan_servidor_produccion.md` | Plan del servidor gratuito (Render + Neon); se ejecuta al terminar la app |
+| `plan_servidor_produccion.md` | Despliegue en Cloudflare Workers + D1 (gratis): pasos manuales, panel, respaldo |
 | `pdf_muestra/` | PDF de ejemplo generados por `test/history/report_pdf_samples_test.dart` |
 
 ## Subagentes (`.claude/agents/`)
@@ -32,7 +32,7 @@ Documentación de fase 2, fuera del repositorio, en `D:\LECTURA\FLUTTER01\docume
 | `dev-color-vision` | Cribado con números, escalera de saturación por eje y perfil de color |
 | `dev-contraste` | Prueba de sensibilidad al contraste (C de Landolt) |
 | `dev-auth-cliente` | Login, términos y sincronización |
-| `dev-backend-api` | `D:\LECTURA\FLUTTER01\eye_manager_api` |
+| `dev-backend-api` | Backend: producción en `D:\LECTURA\FLUTTER01\eye_manager_worker` (Workers + D1, TypeScript); `eye_manager_api` (FastAPI) queda como referencia |
 | `revisor-clinico` | Fuentes y lenguaje; solo reporta |
 | `tester-flutter` | analyze, test, calibración intacta, APK; solo reporta |
 
@@ -64,7 +64,9 @@ flutter build apk --release --dart-define=API_URL=https://<api>
 flutter install -d R8YL51VSZ5K --release
 ```
 
-Sin `API_URL`, la app funciona solo en local, sin cuenta.
+Sin `API_URL`, la app funciona solo en local, sin cuenta (solo para desarrollo y pruebas). Con `API_URL` el **login es obligatorio** (no hay modo demo de cuenta): hace falta internet para entrar; después la evaluación funciona sin red y la cola envía al volver la conexión.
+
+Servidor de producción: `https://eye-manager-api.eye-manage.workers.dev` (ver `documentacion/plan_servidor_produccion.md`).
 
 Si una prueba falla, vuelve a correr solo ese archivo (`flutter test test/<ruta>`) mientras lo corriges.
 

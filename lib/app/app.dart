@@ -63,12 +63,12 @@ class EyeManagerApp extends StatelessWidget {
   );
 }
 
-enum _Mode { loading, login, signedIn, guest, local }
+enum _Mode { loading, login, signedIn, local }
 
 /// Puerta de entrada:
 /// - sin API → inicio, solo local;
 /// - con API y token guardado → inicio con la cuenta;
-/// - con API sin token → inicio de sesión (o "Probar sin cuenta").
+/// - con API sin token → inicio de sesión obligatorio (sin modo demo).
 class AuthGate extends StatefulWidget {
   const AuthGate({
     super.key,
@@ -197,13 +197,11 @@ class _AuthGateState extends State<AuthGate> {
         repository: widget.auth!,
         onSignedIn: _signedIn,
         onCreateAccount: _openRegister,
-        onGuest: () => _set(_Mode.guest),
       ),
       _ => HomeScreen(
         userName: _user?.firstName,
         onLogout: signedIn ? _logout : null,
         onDeleteAccount: signedIn ? _deleteAccount : null,
-        onSignIn: _mode == _Mode.guest ? () => _set(_Mode.login) : null,
         onStart: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => SessionFlow(

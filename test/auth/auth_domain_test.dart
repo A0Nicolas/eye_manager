@@ -173,6 +173,7 @@ void main() {
         (401, 'unauthorized', ApiErrorCode.unauthorized),
         (403, 'forbidden', ApiErrorCode.forbidden),
         (404, 'not_found', ApiErrorCode.notFound),
+        (429, 'too_many_attempts', ApiErrorCode.tooManyAttempts),
       ]) {
         final e = ApiException.fromResponse(status, {
           'detail': detail,
@@ -233,6 +234,10 @@ void main() {
         ApiErrorCode.unauthorized,
       );
       expect(ApiException.fromResponse(500, 'x').code, ApiErrorCode.server);
+      expect(
+        ApiException.fromResponse(429, null).code,
+        ApiErrorCode.tooManyAttempts,
+      );
       expect(ApiException.fromResponse(422, null).message, isNotEmpty);
       expect(ApiException.fromResponse(503, null).isTransient, isTrue);
       expect(ApiException.fromResponse(404, null).isTransient, isFalse);

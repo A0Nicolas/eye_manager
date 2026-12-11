@@ -13,14 +13,13 @@ class HomeScreen extends StatelessWidget {
     this.userName,
     this.onLogout,
     this.onDeleteAccount,
-    this.onSignIn,
   });
   final VoidCallback onStart;
 
   /// null oculta el acceso al historial.
   final VoidCallback? onHistory;
 
-  /// Nombre para el saludo; null = sin cuenta (solo local o modo demo).
+  /// Nombre para el saludo; null = sin cuenta (app compilada sin API).
   final String? userName;
 
   /// Menú de la cuenta; solo con [userName].
@@ -29,9 +28,6 @@ class HomeScreen extends StatelessWidget {
   /// Borra la cuenta en el servidor (`DELETE /me`). Lanza si falla; la
   /// pantalla pide confirmación antes y muestra el error.
   final Future<void> Function()? onDeleteAccount;
-
-  /// Modo demo con la API configurada: volver a iniciar sesión.
-  final VoidCallback? onSignIn;
 
   bool get _signedIn => userName != null;
 
@@ -201,16 +197,6 @@ class HomeScreen extends StatelessWidget {
                                         'cámara solo mide la distancia: no '
                                         'guarda ni envía imágenes.',
                             ),
-                            if (onSignIn case final signIn?) ...[
-                              const SizedBox(height: AppSpacing.sm),
-                              TextButton.icon(
-                                onPressed: signIn,
-                                icon: const Icon(Icons.login_rounded),
-                                label: const Text(
-                                  'Iniciar sesión o crear cuenta',
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),

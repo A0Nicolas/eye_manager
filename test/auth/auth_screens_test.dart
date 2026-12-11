@@ -96,7 +96,6 @@ void main() {
         repository: FakeAuthRepository(),
         onSignedIn: (_) {},
         onCreateAccount: () {},
-        onGuest: () {},
       ),
       'registro': () => RegisterScreen(onNext: (_) {}),
       'términos': () => TermsScreen(
@@ -111,8 +110,6 @@ void main() {
         onLogout: () {},
         onDeleteAccount: () async {},
       ),
-      'inicio modo demo': () =>
-          HomeScreen(onStart: () {}, onHistory: () {}, onSignIn: () {}),
     };
     for (final MapEntry(key: name, value: build) in screens.entries) {
       for (final size in sizes) {
@@ -167,7 +164,6 @@ void main() {
           repository: auth,
           onSignedIn: signed.add,
           onCreateAccount: () {},
-          onGuest: () {},
         ),
       );
       await tapLogin(tester);
@@ -196,6 +192,44 @@ void main() {
       expect(signed.single.id, 'u1');
     });
 
+    testWidgets('sin internet pide conectarse para entrar', (tester) async {
+      final auth = FakeAuthRepository()
+        ..addAccount(ana, 'minimo8car')
+        ..failWith = const ApiException(ApiErrorCode.network);
+      await pumpScreen(
+        tester,
+        LoginScreen(
+          repository: auth,
+          onSignedIn: (_) {},
+          onCreateAccount: () {},
+        ),
+      );
+      await type(tester, 'Correo', 'ana@espe.edu.ec');
+      await type(tester, 'Contraseña', 'minimo8car');
+      await tapLogin(tester);
+      expect(find.text(noInternetLoginMessage), findsOneWidget);
+    });
+
+    testWidgets('bloqueo por intentos muestra cuánto esperar', (tester) async {
+      final auth = FakeAuthRepository()
+        ..failWith = ApiException.fromResponse(429, {
+          'detail': 'too_many_attempts',
+          'message': 'x',
+        });
+      await pumpScreen(
+        tester,
+        LoginScreen(
+          repository: auth,
+          onSignedIn: (_) {},
+          onCreateAccount: () {},
+        ),
+      );
+      await type(tester, 'Correo', 'ana@espe.edu.ec');
+      await type(tester, 'Contraseña', 'minimo8car');
+      await tapLogin(tester);
+      expect(find.textContaining('Espera 15 minutos'), findsOneWidget);
+    });
+
     testWidgets('mientras espera muestra la carga y bloquea', (tester) async {
       final auth = _SlowAuth();
       await pumpScreen(
@@ -204,7 +238,6 @@ void main() {
           repository: auth,
           onSignedIn: (_) {},
           onCreateAccount: () {},
-          onGuest: () {},
         ),
       );
       await type(tester, 'Correo', 'ana@espe.edu.ec');
@@ -343,17 +376,15 @@ void main() {
       expect(find.byTooltip('Menú de la cuenta'), findsNothing);
     });
 
-    testWidgets('con API sin token: inicio de sesión y modo demo', (
+    testWidgets('con API sin token: login obligatorio, sin modo demo', (
       tester,
     ) async {
       await pumpApp(tester, auth: FakeAuthRepository());
       expect(find.byType(LoginScreen), findsOneWidget);
-      await tapText(tester, 'Probar sin cuenta (modo demo)');
-      expect(find.text('Comenzar evaluación'), findsOneWidget);
-      expect(find.textContaining('Hola,'), findsNothing);
-      expect(find.textContaining('no salen del teléfono'), findsOneWidget);
-      await tapText(tester, 'Iniciar sesión o crear cuenta');
-      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.textContaining('modo demo'), findsNothing);
+      expect(find.textContaining('Probar sin cuenta'), findsNothing);
+      expect(find.text('Comenzar evaluación'), findsNothing);
+      expect(find.text(internetNotice), findsOneWidget);
     });
 
     testWidgets('con token: inicio con saludo; cerrar sesión', (tester) async {
